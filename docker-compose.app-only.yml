@@ -13,6 +13,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
+      TZ: ${TZ:-Asia/Shanghai}
       # 默认经宿主机端口映射访问 PG；若 PG 是同一 docker 网络内的容器，直接改为容器名（如 woodwhales-postgresql）
       PG_HOST: ${PG_HOST:-host.docker.internal}
       PG_PORT: ${PG_PORT:-5432}
