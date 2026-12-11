@@ -28,6 +28,8 @@ services:
       # 不传 MINIO_DOMAIN：url 落库为 "music/<basePath><path><filename>" 这种 bucket+key 相对路径
       # 若需直接生成完整 URL，注入 MINIO_DOMAIN=http(s)://<host>[:port]/<bucket>/ 即可
       # MINIO_DOMAIN: ${MINIO_DOMAIN:-}
+      # 历史版本预置的公开哈希 admin 账号会在启动时被自动守卫治理：
+      # 配置了强 SYSTEM_INIT_PASSWORD（非空且非弱默认值 admin）则自动重置，否则仅告警并指引 SYSTEM_RESET_PASSWORD 快捷重置通道
       SYSTEM_INIT_PASSWORD: ${SYSTEM_INIT_PASSWORD:-admin}
       # 可选：忘记 admin 密码时的一次性快捷重置，优先级高于 SYSTEM_INIT_PASSWORD
       # 用法：设置该变量后重启应用，admin 密码将被改为该值并清除 2FA；重置动作一次性消费
