@@ -38,9 +38,10 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
     private static final String ADMIN_PASSWORD_RESET_CONSUMED_KEY = "admin_password_reset_consumed";
 
     /**
-     * 弱默认密码（system.init.password 的兜底值），不可作为守卫自动重置的目标，否则等于制造公开密码
+     * system.init.password 未配置时的兜底默认值（与 .env/compose 默认一致）；
+     * 密码强弱由部署配置决定，代码不做弱值拦截
      */
-    private static final String WEAK_DEFAULT_PASSWORD = "admin";
+    private static final String DEFAULT_INIT_PASSWORD = "admin";
 
     /**
      * V2 历史版本预置 admin 的密码哈希（V2__init_data.sql 第 9479 行）。
@@ -73,8 +74,8 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
                 .eq(SysUser::getUsername, ADMIN_USERNAME));
 
         // 种子哈希守卫：admin 已存在且密码命中 V2 历史版本预置的公开哈希（已随开源代码公开）时，
-        // 在「admin 存在→跳过初始化」之前先行治理：配置了强 SYSTEM_INIT_PASSWORD 则自动重置，
-        // 否则仅告警并指引 SYSTEM_RESET_PASSWORD 通道。守卫重置不写 admin_password_reset_consumed
+        // 在「admin 存在→跳过初始化」之前先行治理：命中即视为密码不可信，按 SYSTEM_INIT_PASSWORD
+        // 配置重走初始化（未配置时兜底默认值）。守卫重置不写 admin_password_reset_consumed
         // 消费标记（重置后哈希不再命中，守卫天然幂等）。
         if(Objects.nonNull(sysUser) && LEAKED_SEED_PASSWORD_HASH.equals(sysUser.getPassword())) {
             this.guardLeakedSeedPassword(sysUser);
@@ -90,7 +91,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
 
         String password = systemConfig.getPassword();
         if(StringUtils.isBlank(password)) {
-            password = WEAK_DEFAULT_PASSWORD;
+            password = DEFAULT_INIT_PASSWORD;
             log.warn("未配置 system.init.password，使用默认弱密码 'admin'，请尽快登录后台并更换密码");
         }
         String encodePassword = passwordEncoder.encode(password);
@@ -104,25 +105,27 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
     }
 
     /**
-     * 种子哈希守卫：admin 使用 V2 历史版本预置的公开密码哈希时的启动治理。
-     * 1. system.init.password 非空且不等于弱默认值 admin：自动重置 admin 密码为该值并清除 2FA，
-     *    不写 admin_password_reset_consumed 消费标记（重置后哈希不再命中，守卫天然幂等）；
-     * 2. 否则（未配置或等于弱默认值 admin）：不做任何写操作，仅告警并指引重置通道。
+     * 种子哈希守卫：admin 使用 V2 历史版本预置的公开密码哈希时的启动治理（重新初始化）。
+     * 命中公开哈希即视为密码不可信，重走一遍初始化：
+     * 1. system.init.password 非空：无论取值为何（含默认值 admin，由部署者决定），自动重置 admin 密码为该值并清除 2FA；
+     * 2. system.init.password 为空：与 init() 初始化分支同款兜底（默认值 admin + 同款告警提示）。
+     * 不写 admin_password_reset_consumed 消费标记（重置后哈希不再命中，守卫天然幂等）。
      * 处理完后由调用方继续走「admin 存在→跳过初始化」分支，不会重复初始化。
      *
      * @param admin 已命中公开哈希的 admin 账号记录
      */
     private void guardLeakedSeedPassword(SysUser admin) {
         String initPassword = systemConfig.getPassword();
-        if(StringUtils.isNotBlank(initPassword) && !WEAK_DEFAULT_PASSWORD.equals(initPassword)) {
-            admin.setPassword(passwordEncoder.encode(initPassword));
-            admin.setTwoFactorSecret("");
-            admin.setTwoFactorEnabled(false);
-            this.saveOrUpdate(admin);
-            log.error("检测到 admin 使用 V2 历史版本预置的公开密码哈希，已自动重置为 SYSTEM_INIT_PASSWORD，请尽快登录并修改密码");
-            return;
+        boolean useDefault = StringUtils.isBlank(initPassword);
+        if(useDefault) {
+            log.warn("未配置 system.init.password，使用默认弱密码 'admin'，请尽快登录后台并更换密码");
         }
-        log.error("检测到 admin 使用 V2 历史版本预置的公开密码哈希（已随开源代码公开，存在被爆破风险）。请二选一：① 设置强 SYSTEM_INIT_PASSWORD 后重启，将自动重置；② 使用 SYSTEM_RESET_PASSWORD 快捷重置通道（用法见 README）");
+        String targetPassword = useDefault ? DEFAULT_INIT_PASSWORD : initPassword;
+        admin.setPassword(passwordEncoder.encode(targetPassword));
+        admin.setTwoFactorSecret("");
+        admin.setTwoFactorEnabled(false);
+        this.saveOrUpdate(admin);
+        log.error("检测到 admin 使用 V2 历史版本预置的公开密码哈希，已按 SYSTEM_INIT_PASSWORD 配置自动重置（{}），请尽快登录并修改密码", useDefault ? "未配置，使用默认值" : "来自部署配置");
     }
 
     /**

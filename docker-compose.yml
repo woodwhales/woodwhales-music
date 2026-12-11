@@ -96,7 +96,7 @@ services:
       #   MINIO_DOMAIN=https://files.example.com/music/   (走 CDN/反代)
       # MINIO_DOMAIN: ${MINIO_DOMAIN:-}
       # 历史版本预置的公开哈希 admin 账号会在启动时被自动守卫治理：
-      # 配置了强 SYSTEM_INIT_PASSWORD（非空且非弱默认值 admin）则自动重置，否则仅告警并指引 SYSTEM_RESET_PASSWORD 快捷重置通道
+      # 命中公开哈希即按 SYSTEM_INIT_PASSWORD 配置自动重置（值由部署配置决定；未配置时使用默认值 admin，生产环境请务必在 .env 设置强密码）
       SYSTEM_INIT_PASSWORD: ${SYSTEM_INIT_PASSWORD:-admin}
       # 可选：忘记 admin 密码时的一次性快捷重置，优先级高于 SYSTEM_INIT_PASSWORD
       # 用法：设置该变量后重启应用，admin 密码将被改为该值并清除 2FA；重置动作一次性消费

@@ -368,7 +368,7 @@ woodwhales/woodwhales-music:latest
 
 ### 历史版本预置账号的自动守卫
 
-V2 历史版本在 `V2__init_data.sql` 中预置了 admin 账号，其密码哈希已随开源代码公开，存在被离线爆破的风险。应用每次启动时都会自动检测该公开哈希：若配置了强 `SYSTEM_INIT_PASSWORD`（非空且非弱默认值 admin），将自动重置 admin 密码为该值并清除 2FA（不消费 `admin_password_reset_consumed` 标记，重置后哈希不再命中，天然幂等）；否则不做任何写操作，仅输出告警日志并指引通过 `SYSTEM_RESET_PASSWORD` 快捷重置通道处理。
+V2 历史版本在 `V2__init_data.sql` 中预置了 admin 账号，其密码哈希已随开源代码公开，存在被离线爆破的风险。应用每次启动时都会自动检测该公开哈希，命中即视为密码不可信，按 `SYSTEM_INIT_PASSWORD` 配置自动重置 admin 密码并清除 2FA（值由部署配置决定，代码不做弱值拦截；未配置时使用默认值 admin，生产环境请务必在 .env 设置强密码。不消费 `admin_password_reset_consumed` 标记，重置后哈希不再命中，天然幂等）。
 
 ## 5. 功能说明
 
