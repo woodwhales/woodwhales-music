@@ -358,6 +358,14 @@ woodwhales/woodwhales-music:latest
 | PG_PASSWORD          | PostgreSQL 数据库服务的账号密码                              | postgres             |
 | SYSTEM_INIT_PASSWORD | woodwhales-music 系统的后台管理员 admin 账号登录密码，**生产环境请勿必自定义** | admin                |
 
+### 忘记 admin 密码的快捷重置
+
+忘记 admin 密码时，可通过环境变量 `SYSTEM_RESET_PASSWORD` 做一次性快捷重置（优先级高于 `SYSTEM_INIT_PASSWORD`）：
+
+1. 设置环境变量 `SYSTEM_RESET_PASSWORD=<新密码>` 后重启应用，启动时会自动将 admin 密码重置为该值并清除 2FA
+2. 用新密码登录后台，修改为正式的强密码
+3. 从部署配置中移除 `SYSTEM_RESET_PASSWORD` 变量：重置动作一次性消费（应用会在 sys_config 表写入 `admin_password_reset_consumed` 标记，防止反复重置），如需再次重置，删除 sys_config 中该标记记录后重启即可
+
 ## 5. 功能说明
 
 ### V3.7.9

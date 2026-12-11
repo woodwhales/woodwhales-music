@@ -1,17 +1,21 @@
 package org.woodwhales.music.service.sysUser;
 
+import cn.hutool.core.date.DateUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.woodwhales.music.config.SystemConfig;
+import org.woodwhales.music.entity.SysConfig;
 import org.woodwhales.music.entity.SysUser;
 import org.woodwhales.music.mapper.SysUserMapper;
+import org.woodwhales.music.service.sysConfig.SysConfigService;
 
 import java.util.Objects;
 
@@ -23,20 +27,43 @@ import java.util.Objects;
 @Transactional(rollbackFor = Exception.class)
 public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
 
+    /**
+     * 后台管理员账号名
+     */
+    private static final String ADMIN_USERNAME = "admin";
+
+    /**
+     * SYSTEM_RESET_PASSWORD 一次性消费标记在 sys_config 表中的 config_key
+     */
+    private static final String ADMIN_PASSWORD_RESET_CONSUMED_KEY = "admin_password_reset_consumed";
+
     @Autowired
     private SystemConfig systemConfig;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private Environment environment;
+
+    @Autowired
+    private SysConfigService sysConfigService;
+
     @PostConstruct
     public void init() {
+        // 显式运维动作：SYSTEM_RESET_PASSWORD 优先级最高，处理完直接返回，不再走初始化分支
+        String resetPassword = environment.getProperty("SYSTEM_RESET_PASSWORD");
+        if(StringUtils.isNotBlank(resetPassword)) {
+            this.resetAdminPassword(resetPassword);
+            return;
+        }
+
         SysUser sysUser = this.getOne(Wrappers.<SysUser>lambdaQuery()
-                .eq(SysUser::getUsername, "admin"));
+                .eq(SysUser::getUsername, ADMIN_USERNAME));
 
         // 仅在首次启动（数据库无 admin 账号）时用 system.init.password 初始化密码；
         // 已有账号后不在启动流程重置，避免「改掉密码后又被自动改回默认值」的问题。
-        // 如需重置密码，请在运维侧手工清理 sys_user 表中的 admin 记录，或另外提供后台修改密码入口。
+        // 忘记密码时，可改用 SYSTEM_RESET_PASSWORD 环境变量做一次性快捷重置（见 resetAdminPassword）。
         if(Objects.nonNull(sysUser)) {
             log.info("admin 账号已存在，跳过密码初始化");
             return;
@@ -49,12 +76,50 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
         }
         String encodePassword = passwordEncoder.encode(password);
         sysUser = new SysUser();
-        sysUser.setUsername("admin");
+        sysUser.setUsername(ADMIN_USERNAME);
         sysUser.setPassword(encodePassword);
         sysUser.setTwoFactorSecret("");
         sysUser.setTwoFactorEnabled(false);
         this.saveOrUpdate(sysUser);
         log.info("admin 账号初始化完成");
+    }
+
+    /**
+     * 通过 SYSTEM_RESET_PASSWORD 环境变量快捷重置 admin 密码（一次性消费）：
+     * 1. 首次执行：重置 admin 密码并清除 2FA，同时在 sys_config 表写入 admin_password_reset_consumed 消费标记；
+     * 2. 标记已存在：跳过重置，不做任何写操作，避免该变量长期遗留导致密码被反复重置。
+     *
+     * @param resetPassword 重置后的明文密码（显式运维动作，不做弱密码拦截）
+     */
+    private void resetAdminPassword(String resetPassword) {
+        SysConfig consumed = sysConfigService.lambdaQuery()
+                .eq(SysConfig::getConfigKey, ADMIN_PASSWORD_RESET_CONSUMED_KEY)
+                .one();
+        if(Objects.nonNull(consumed)) {
+            log.warn("SYSTEM_RESET_PASSWORD 已消费过一次，本次跳过重置。如需再次重置：删除 sys_config 中 key=admin_password_reset_consumed 的记录后重启");
+            return;
+        }
+
+        SysUser admin = this.getOne(Wrappers.<SysUser>lambdaQuery()
+                .eq(SysUser::getUsername, ADMIN_USERNAME));
+        if(Objects.isNull(admin)) {
+            // admin 不存在时与初始化合并处理：直接按 RESET 值创建
+            admin = new SysUser();
+            admin.setUsername(ADMIN_USERNAME);
+            log.warn("admin 账号不存在，将按 SYSTEM_RESET_PASSWORD 创建 admin 账号");
+        }
+        admin.setPassword(passwordEncoder.encode(resetPassword));
+        admin.setTwoFactorSecret("");
+        admin.setTwoFactorEnabled(false);
+        this.saveOrUpdate(admin);
+
+        // 写入一次性消费标记，value 记录重置时间，防止该变量长期遗留导致密码被反复重置
+        SysConfig sysConfig = new SysConfig();
+        sysConfig.setConfigKey(ADMIN_PASSWORD_RESET_CONSUMED_KEY);
+        sysConfig.setConfigContent(DateUtil.now());
+        sysConfigService.saveOrUpdate(sysConfig);
+
+        log.warn("已通过 SYSTEM_RESET_PASSWORD 重置 admin 密码并清除 2FA（显式运维动作，未做弱密码拦截，请设置强密码），请尽快登录修改密码并从部署配置中移除该环境变量");
     }
 
 }
