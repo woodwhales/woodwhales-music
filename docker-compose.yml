@@ -41,8 +41,9 @@ services:
     restart: unless-stopped
 
   # 一次性任务：等 minio 就绪后自动创建应用所需 bucket（已存在则跳过），并吊销自身访问权限
+  # pgsty/minio 镜像内自带 mc（与 server 同版本）；原 minio/mc:RELEASE.2025-04-16T18-13-26Z 已从 Docker Hub 下架
   minio-init-bucket:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    image: pgsty/minio:RELEASE.2026-04-17T00-00-00Z
     container_name: woodwhales-music-minio-init
     depends_on:
       minio:
