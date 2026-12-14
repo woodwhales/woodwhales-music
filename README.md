@@ -135,21 +135,42 @@ class 为：`page-container`的 html 源码
 
 **文件位置**
 
-- 默认环境：[woodwhales-music/src/main/resources/dev/application.yml](https://github.com/woodwhales/woodwhales-music/blob/master/src/main/resources/application.yml)
-- dev 环境：[woodwhales-music/src/main/resources/dev/application-dev.yml](https://github.com/woodwhales/woodwhales-music/blob/master/src/main/resources/dev/application-dev.yml)
+- 主配置文件：[woodwhales-music/src/main/resources/application.yml](https://github.com/woodwhales/woodwhales-music/blob/master/src/main/resources/application.yml)
+
+> 自 V4.0.0 起不再维护 `src/main/resources/dev/application-dev.yml`：原 dev 独有的文件存储（MinIO）等配置已收敛至主配置文件，全部配置项均以 `${ENV:默认值}` 环境变量占位符形式书写，未设置环境变量时走兜底默认值。
 
 **环境配置**
 
-举例，配置生产环境 `prod` 配置文件：
+部署取值（数据库、对象存储凭据、初始密码等）全部通过**环境变量**注入，与打包环境无关：
 
-1. 在 woodwhales-music/src/main/resources/ 下创建以文件夹，名称为：prod
+- 本地运行：启动命令或 IDE 中设置，如 `PG_HOST`、`PG_PORT`、`PG_USER`、`PG_PASSWORD`、`MINIO_ENDPOINT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`SYSTEM_INIT_PASSWORD` 等
+- docker 部署：通过项目根目录 `.env` 文件配置（详见 [启动方式](#4-启动方式) 的 .env 配置说明）
 
-2. 在 prod 文件夹下，创建 application-prod.yml 配置文件
+**Profile 说明**
 
-3. 在 pom 配置文件中，配置 profiles 节点：
+pom 中的 profile（`-Pdev` 默认 / `-Pprod`）只决定打包时注入的 `spring.profiles.active` 标签：`prod` 会在启动时激活弱凭据守卫（[AppStartupGuard](https://github.com/woodwhales/woodwhales-music/blob/master/src/main/java/org/woodwhales/music/config/AppStartupGuard.java)，检测到 admin / minioadmin / postgres 等弱凭据将拒绝启动）。**不再需要**手工创建 `src/main/resources/prod` 目录：
+
+```shell
+# 开发环境（默认）
+mvn clean package
+
+# 生产环境（激活启动守卫）
+mvn clean package -Pprod
+```
+
+在 pom 配置文件中，profiles 节点定义如下：
 
     ```XML
     <profiles>
+        <profile>
+            <id>dev</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <properties>
+                <profiles.active>dev</profiles.active>
+            </properties>
+        </profile>
         <profile>
             <id>prod</id>
             <properties>
@@ -159,23 +180,16 @@ class 为：`page-container`的 html 源码
     </profiles>
     ```
 
- 4. 使用 maven 命令打包工程时，-P 参数指定 `prod` 环境参数
-
-    ```shell
-    mvn install -Pprod
-    ```
-
 **文件说明**
 
 - 后台系统账号、密码
 
-    - 后台系统密码：`system.init.password`
+    - 后台系统密码：`system.init.password`（对应环境变量 `SYSTEM_INIT_PASSWORD`，仅首次建账号时生效，后续启动不会重置）
     
     ```yaml
     system:
-    init:
-    # 后台系统admin账号的登录密码，每次初始化都会初始化
-    password: xxx
+      init:
+        password: xxx
     ```
     
 - GitHub Corners
@@ -235,11 +249,9 @@ mvn clean package -Pdev
 
 打包成功的 woodwhales-music.jar 文件在项目根目录下的 target 文件目录中。
 
-上述 -P 表示打包 dev 环境参数配置文件。
+上述 -P 表示打包注入的 Spring Profile 标签（默认 dev）。
 
-目前项目中的 pom.xml 配置文件中只指定了 dev 和 prod，开发者可根据需要指定其他环境参数：
-
-> 如果配置生产环境，则需要在 [woodwhales-music/src/main/resources/](https://github.com/woodwhales/woodwhales-music/tree/master/src/main/resources) 中创建 prod 文件夹，并创建 application-prod.yml 配置文件，打包时 -P 参数指定为：prod
+pom.xml 中只指定了 dev 和 prod 两个 profile，开发者可根据需要指定其他环境参数。自 V4.0.0 起，**-P 不再影响任何配置取值**（配置全部走环境变量），只影响 `spring.profiles.active` 标签：生产环境建议 `-Pprod` 打包，以激活启动时的弱凭据守卫（详见 [2.1.2 系统配置](#212-系统配置)）。
 
 ```xml
 <profiles>
@@ -312,6 +324,37 @@ CREATE DATABASE open_music;
 
 ### 方式1：docker compose 编排启动（推荐）
 
+#### .env 配置说明（生产环境必读）
+
+`docker compose` 会自动读取**项目根目录下的 `.env` 文件**，用其中的值替换编排文件里的 `${VAR}` 变量（凭据、端口等部署配置与编排文件解耦，改配置不需要重新打包）。仓库提供样例模板（不含任何真实凭据），复制后填值即可：
+
+```shell
+cp .env.example .env
+```
+
+`.env` 已被 `.gitignore` 忽略，**不会进入版本库**；生产环境的所有密码/凭据务必随机生成强值。可用变量一览（与 `docker-compose.yml` 中的 `${VAR:-默认值}` 一一对应）：
+
+| 变量                                     | 说明                                             | 兜底默认值        |
+| ---------------------------------------- | ------------------------------------------------ | ----------------- |
+| TZ                                       | 时区（全容器统一注入）                           | Asia/Shanghai     |
+| PG_PASSWORD                              | PostgreSQL 密码                                  | postgres          |
+| PG_PUBLISH_PORT                          | 数据库对外映射端口                               | 5434              |
+| MINIO_ACCESS_KEY / MINIO_SECRET_KEY      | MinIO 凭据                                       | minioadmin        |
+| MINIO_BUCKET                             | MinIO 存储桶名                                   | music             |
+| MINIO_PUBLISH_PORT                       | MinIO API 对外映射端口                           | 9500              |
+| MINIO_CONSOLE_PUBLISH_PORT               | MinIO 控制台对外映射端口                         | 9501              |
+| MINIO_DOMAIN                             | 文件外链域名前缀（可选，见编排文件内注释）       | （空，相对路径）  |
+| SYSTEM_INIT_PASSWORD                     | admin 初始密码                                   | admin             |
+| SYSTEM_RESET_PASSWORD                    | admin 密码一次性快捷重置（可选，用后移除）       | （空）            |
+
+填好后正常启动（无需额外参数）：
+
+```shell
+docker compose up -d --build
+```
+
+> **`.env` 与 Spring Profile 的关系**：两者正交、各管一摊。`.env`（compose 变量替换 → 容器环境变量 → 覆盖 yml 中的 `${VAR:默认值}` 占位符）负责**部署期取值**；Profile（`mvn -Pdev/-Pprod` 打包期注入）负责**打包标签与 prod 启动守卫开关**。生产环境建议用 `mvn clean package -Pprod` 打包后再 `docker compose up -d --build`——AppStartupGuard 会强校验凭据，检测到 `admin` / `minioadmin` / `postgres` 等弱值直接拒绝启动。注意 compose 的 `.env` 只做编排文件内的变量替换，**不会整体注入容器环境**，因此不要通过 `.env` 传 `SPRING_PROFILES_ACTIVE`。
+
 默认编排会同时拉起**独立的 postgis 数据库容器**（postgis/postgis:16-3.4）和应用，自动建库、自动迁移：
 
 ```shell
@@ -340,7 +383,13 @@ docker compose -f docker-compose.app-only.yml up -d --build
 java -jar woodwhales-music.jar
 ```
 
-如果出现数据库链接失败，则检查在编译打包 jar 文件时指定什么环境参数，确认数据库链接是否配置正确。
+数据库等配置通过环境变量或启动参数注入，例如：
+
+```shell
+PG_HOST=127.0.0.1 PG_PORT=5434 PG_PASSWORD=xxx SYSTEM_INIT_PASSWORD=xxx java -jar woodwhales-music.jar
+```
+
+生产环境建议用 `-Pprod` 打包（或在启动时指定 `SPRING_PROFILES_ACTIVE=prod`），以激活启动时的弱凭据守卫；如果出现数据库链接失败，检查 `PG_HOST`、`PG_PORT`、`PG_USER`、`PG_PASSWORD` 等环境变量是否设置正确。
 
 ### 方式3：docker 启动
 
@@ -370,6 +419,7 @@ woodwhales/woodwhales-music:latest
 | PG_USER              | PostgreSQL 数据库服务的账号名称                              | postgres             |
 | PG_PASSWORD          | PostgreSQL 数据库服务的账号密码                              | postgres             |
 | SYSTEM_INIT_PASSWORD | woodwhales-music 系统的后台管理员 admin 账号登录密码，**生产环境请务必自定义** | admin                |
+| SPRING_PROFILES_ACTIVE | Spring Profile 标签，设为 `prod` 时激活启动弱凭据守卫（AppStartupGuard） | （随打包 -P 参数，默认 dev） |
 
 ### 忘记 admin 密码的快捷重置
 
@@ -392,6 +442,7 @@ woodwhales/woodwhales-music:latest
 - **数据库由 MySQL 迁移至 PostgreSQL**（推荐 postgis/postgis:16-3.4 镜像），结构由 Flyway 自动迁移（V1 建表、V2 初始化数据），主键切换为 MyBatis-Plus 雪花 ID 并以字符串序列化防 JS 精度丢失
 - **admin 密码治理三件套**：`SYSTEM_RESET_PASSWORD` 一次性快捷重置（消费标记防重放）；历史版本公开泄露密码哈希的启动守卫（命中即按 `SYSTEM_INIT_PASSWORD` 自动重置）；初始化 SQL 不再预置 admin 账号，由应用启动时按配置自动创建
 - **docker compose 编排加固**：默认栈（postgis + MinIO + 应用）与 app-only 变体拆分；全容器注入 `TZ` 时区（Asia/Shanghai）；MinIO 基底换用 pgsty/minio 并构建 minio-tz 加固镜像补齐 tzdata（原 minio/mc 构建镜像已从 Docker Hub 下架）
+- **配置模型收敛**：`dev/application-dev.yml` 并入主配置文件 `application.yml`，全部配置改写为 `${ENV:默认值}` 环境变量占位符；Profile 仅保留打包标签与 prod 启动守卫（AppStartupGuard）开关职责，部署取值统一走环境变量 / docker compose `.env`；README 新增 `.env` 配置说明与样例模板指引，`-Pprod` 打包不再需要手工创建 prod 目录
 - **数据与发布资产**：doc 新增 PostgreSQL 版发布 SQL（`open_music_适用postgresql版本_只含数据.sql`），MySQL 历史发布 SQL 与 Flyway 种子数据中的 alist 直链签名已全量刷新
 - 后台安全加固与上传接口收口；数据不存在场景 404 分流（GET 页面降级与 AJAX 双轨处理）
 - 依赖升级：jsoup 1.23.2、guava 33.7.2-jre
