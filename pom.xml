@@ -32,6 +32,24 @@
         <java.version>17</java.version>
     </properties>
 
+    <!-- 安全版本钉板：覆盖第三方传递依赖中的已知漏洞版本（ Dependabot/OSV 告警清零辅助） -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- minio 8.6.0 仍传递 bcprov-jdk18on 1.78.x（多条 CRITICAL/HIGH），钉到当前修复线 -->
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>1.87</version>
+            </dependency>
+            <!-- minio 传递 snappy-java（CVE-2026-108106 HIGH 修复于 1.1.10.9） -->
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.12</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>cn.woodwhales.common</groupId>
@@ -49,6 +67,11 @@
                 <exclusion>
                     <artifactId>reload4j</artifactId>
                     <groupId>ch.qos.reload4j</groupId>
+                </exclusion>
+                <!-- PG-only 应用不需要 MySQL 驱动（CVE-2023-22102 HIGH），其传递的旧版 protobuf-java 也一并移除 -->
+                <exclusion>
+                    <artifactId>mysql-connector-java</artifactId>
+                    <groupId>mysql</groupId>
                 </exclusion>
             </exclusions>
         </dependency>
@@ -105,7 +128,7 @@
         <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
-            <version>33.7.2-jre</version>
+            <version>33.8.0-jre</version>
         </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
@@ -198,7 +221,7 @@
         <dependency>
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
-            <version>1.23.1</version>
+            <version>1.24.1</version>
         </dependency>
         <dependency>
             <groupId>com.google.zxing</groupId>
@@ -218,7 +241,7 @@
         <dependency>
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
-            <version>8.5.17</version>
+            <version>8.6.0</version>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

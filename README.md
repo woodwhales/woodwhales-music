@@ -445,7 +445,7 @@ woodwhales/woodwhales-music:latest
 - **配置模型收敛**：`dev/application-dev.yml` 并入主配置文件 `application.yml`，全部配置改写为 `${ENV:默认值}` 环境变量占位符；Profile 仅保留打包标签与 prod 启动守卫（AppStartupGuard）开关职责，部署取值统一走环境变量 / docker compose `.env`；README 新增 `.env` 配置说明与样例模板指引，`-Pprod` 打包不再需要手工创建 prod 目录
 - **数据与发布资产**：doc 新增 PostgreSQL 版发布 SQL（`open_music_适用postgresql版本_只含数据.sql`），MySQL 历史发布 SQL 与 Flyway 种子数据中的 alist 直链签名已全量刷新
 - 后台安全加固与上传接口收口；数据不存在场景 404 分流（GET 页面降级与 AJAX 双轨处理）
-- 依赖升级：jsoup 1.23.2、guava 33.7.2-jre
+- 依赖升级与安全收口：guava 33.8.0-jre、jsoup 1.24.1、minio 8.6.0（修复 CVE-2025-59952）、BouncyCastle 钉版 1.87、snappy-java 钉版 1.1.10.12；排除 woodwhales-common 传入的 mysql-connector-java（CVE-2023-22102 HIGH，PG-only 应用无 MySQL 引用，连带移除其旧版 protobuf-java 传递依赖）
 
 ### V3.7.9
 
