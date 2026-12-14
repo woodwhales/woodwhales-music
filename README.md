@@ -387,6 +387,15 @@ woodwhales/woodwhales-music:latest
 
 ## 5. 功能说明
 
+### V4.0.0
+
+- **数据库由 MySQL 迁移至 PostgreSQL**（推荐 postgis/postgis:16-3.4 镜像），结构由 Flyway 自动迁移（V1 建表、V2 初始化数据），主键切换为 MyBatis-Plus 雪花 ID 并以字符串序列化防 JS 精度丢失
+- **admin 密码治理三件套**：`SYSTEM_RESET_PASSWORD` 一次性快捷重置（消费标记防重放）；历史版本公开泄露密码哈希的启动守卫（命中即按 `SYSTEM_INIT_PASSWORD` 自动重置）；初始化 SQL 不再预置 admin 账号，由应用启动时按配置自动创建
+- **docker compose 编排加固**：默认栈（postgis + MinIO + 应用）与 app-only 变体拆分；全容器注入 `TZ` 时区（Asia/Shanghai）；MinIO 基底换用 pgsty/minio 并构建 minio-tz 加固镜像补齐 tzdata（原 minio/mc 构建镜像已从 Docker Hub 下架）
+- **数据与发布资产**：doc 新增 PostgreSQL 版发布 SQL（`open_music_适用postgresql版本_只含数据.sql`），MySQL 历史发布 SQL 与 Flyway 种子数据中的 alist 直链签名已全量刷新
+- 后台安全加固与上传接口收口；数据不存在场景 404 分流（GET 页面降级与 AJAX 双轨处理）
+- 依赖升级：jsoup 1.23.2、guava 33.7.2-jre
+
 ### V3.7.9
 
 - 增加 robots.txt 配置
