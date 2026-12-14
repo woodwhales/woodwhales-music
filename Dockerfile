@@ -1,5 +1,5 @@
-# 使用官方的 OpenJDK 17 作为基础镜像
-FROM openjdk:17-jdk-slim
+# 使用 Eclipse Temurin（原 AdoptOpenJDK）17 JRE 作为基础镜像，openjdk 官方镜像已被 Docker Hub 弃用下架
+FROM eclipse-temurin:17-jre-alpine
 
 LABEL maintainer="woodwhales.cn"
 ARG JAR_FILE
@@ -11,11 +11,15 @@ WORKDIR /app
 COPY target/${JAR_FILE} woodwhales-music.jar
 
 # 设置环境变量（这些变量会被 Docker Compose 覆盖）
-ENV MYSQL_HOST=host.docker.internal
-ENV MYSQL_PORT=3306
-ENV MYSQL_DATABASE=open_music
-ENV MYSQL_USER=root
-ENV MYSQL_PASSWORD=root1234
+ENV PG_HOST=host.docker.internal
+ENV PG_PORT=5434
+ENV PG_DATABASE=open_music
+ENV PG_USER=postgres
+ENV PG_PASSWORD=postgres
+ENV MINIO_ENDPOINT=http://host.docker.internal:9000
+ENV MINIO_ACCESS_KEY=minioadmin
+ENV MINIO_SECRET_KEY=minioadmin
+ENV MINIO_BUCKET=music
 ENV SYSTEM_INIT_PASSWORD=admin
 
 # 暴露应用的端口

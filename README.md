@@ -12,7 +12,7 @@
 
 前端技术栈：Vue 2.0 + Element-UI + Thymeleaf + Axios + APlayer
 
-后端技术栈：Spring Boot3 + Spring Security6 + jsoup + MyBatis-Plus + MySQL
+后端技术栈：Spring Boot3 + Spring Security6 + jsoup + MyBatis-Plus + PostgreSQL
 
 ## 1. 前台效果图
 
@@ -104,7 +104,18 @@ class 为：`page-container`的 html 源码
 
 #### 2.1.1 SQL 文件
 
-> 系统启动时会执行 [woodwhales-music/src/main/resources/init.sql](https://github.com/woodwhales/woodwhales-music/blob/master/src/main/resources/init.sql) 脚本进行库表结构初始化
+**PostgreSQL 版（当前分支使用，推荐）**
+
+文件位置：
+
+- woodwhales-music/doc/sql/open_music_适用postgresql版本_只含数据.sql
+
+文件说明：
+
+- 当前分支已迁移至 PostgreSQL（12 及以上版本），库表结构由应用内置 Flyway 自动迁移（[V1__init_tables.sql](./src/main/resources/db/migration/V1__init_tables.sql) 建表、[V2__init_data.sql](./src/main/resources/db/migration/V2__init_data.sql) 初始化数据），docker compose 方式启动会自动完成，无需手工导入 SQL；admin 账号不在 SQL 中预置，由应用启动时按 `SYSTEM_INIT_PASSWORD` 配置自动创建
+- 手工导入数据（已有表结构的库），则使用：open_music_适用postgresql版本_只含数据.sql，其中 alist 链接签名已同步刷新，导入即可正常播放
+
+**MySQL 版（仅适用于历史 v3.6.0 时代 MySQL 部署，当前分支不再维护）**
 
 文件位置：
 
@@ -282,7 +293,7 @@ mvn clean package docker:build
 命令行执行目录切换到项目根目录，执行如下命令：
 
 ```shell
-docker-compose build
+docker compose build
 ```
 
 控制台输出 docker 镜像信息，即表示构建成功
@@ -291,16 +302,37 @@ docker-compose build
 
 ## 4. 启动方式
 
-注意：本系统服务需要依赖 mysql 数据库，在第一次安装之前请自行准备一个可以访问的 mysql 服务。
+注意：本系统服务需要依赖 PostgreSQL 数据库（12 及以上版本，推荐使用 postgis/postgis 镜像以便后续扩展地理位置能力），在第一次安装之前请自行准备一个可以访问的 PostgreSQL 服务。
 
-执行创建名为 open-music 数据库 sql 命令：
+执行创建名为 open_music 数据库 sql 命令：
 
 ```sql
-CREATE DATABASE IF NOT EXISTS open_music CHARACTER 
-	SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE open_music;
 ```
 
-### 方式1：jar 包启动
+### 方式1：docker compose 编排启动（推荐）
+
+默认编排会同时拉起**独立的 postgis 数据库容器**（postgis/postgis:16-3.4）和应用，自动建库、自动迁移：
+
+```shell
+docker compose up -d --build
+```
+
+数据库对外映射端口默认为 **5434**（避免与宿主机 5432 上已有的其他数据库服务冲突），Navicat 等客户端可连 `127.0.0.1:5434`；可用 `PG_PUBLISH_PORT` 改映射端口：
+
+```shell
+PG_PUBLISH_PORT=55432 docker compose up -d --build
+```
+
+**已有可复用的外部 PostgreSQL 实例**时，仅启动应用（不拉起内置数据库）：
+
+```shell
+docker compose -f docker-compose.app-only.yml up -d --build
+```
+
+用 `PG_HOST`、`PG_PORT`、`PG_DATABASE`、`PG_USER`、`PG_PASSWORD` 环境变量指定外部数据库连接。
+
+### 方式2：jar 包启动
 
 系统安装 jdk 版本 17 以上，命令行切换至 woodwhales-music.jar 所在目录，执行如下命令：
 
@@ -310,7 +342,7 @@ java -jar woodwhales-music.jar
 
 如果出现数据库链接失败，则检查在编译打包 jar 文件时指定什么环境参数，确认数据库链接是否配置正确。
 
-### 方式2：docker 启动
+### 方式3：docker 启动
 
 完整的 docker 启动命令：
 
@@ -319,11 +351,11 @@ docker run -d \
 --restart=always \
 --name woodwhales-music \
 -p 8084:8084 \
--e "MYSQL_HOST=host.docker.internal" \
--e "MYSQL_DATABASE=open_music" \
--e "MYSQL_PORT=3306" \
--e "MYSQL_USER=root" \
--e "MYSQL_PASSWORD=root1234" \
+-e "PG_HOST=host.docker.internal" \
+-e "PG_DATABASE=open_music" \
+-e "PG_PORT=5434" \
+-e "PG_USER=postgres" \
+-e "PG_PASSWORD=postgres" \
 -e "SYSTEM_INIT_PASSWORD=admin" \
 woodwhales/woodwhales-music:latest
 ```
@@ -332,12 +364,26 @@ woodwhales/woodwhales-music:latest
 
 | 环境参数             | 说明                                                         | 默认值                  |
 | -------------------- | ------------------------------------------------------------ |----------------------|
-| MYSQL_HOST           | mysql 数据库服务的链接地址，默认值针对 windows、mac 系统生效，linux 系统需要用户强制指定宿主机 IP | host.docker.internal |
-| MYSQL_DATABASE       | 数据库名称                                                   | open_music           |
-| MYSQL_PORT           | mysql 数据库服务的端口号                                     | 3306                 |
-| MYSQL_USER           | mysql 数据库服务的账号名称                                   | root                 |
-| MYSQL_PASSWORD       | mysql 数据库服务的账号密码                                   | root1234             |
-| SYSTEM_INIT_PASSWORD | woodwhales-music 系统的后台管理员 admin 账号登录密码，**生产环境请勿必自定义** | admin                |
+| PG_HOST              | PostgreSQL 数据库服务的链接地址，默认值针对 windows、mac 系统生效，linux 系统需要用户强制指定宿主机 IP | host.docker.internal |
+| PG_DATABASE          | 数据库名称                                                   | open_music           |
+| PG_PORT              | PostgreSQL 数据库服务的端口号                                | 5434                 |
+| PG_USER              | PostgreSQL 数据库服务的账号名称                              | postgres             |
+| PG_PASSWORD          | PostgreSQL 数据库服务的账号密码                              | postgres             |
+| SYSTEM_INIT_PASSWORD | woodwhales-music 系统的后台管理员 admin 账号登录密码，**生产环境请务必自定义** | admin                |
+
+### 忘记 admin 密码的快捷重置
+
+忘记 admin 密码时，可通过环境变量 `SYSTEM_RESET_PASSWORD` 做一次性快捷重置（优先级高于 `SYSTEM_INIT_PASSWORD`）：
+
+1. 设置环境变量 `SYSTEM_RESET_PASSWORD=<新密码>` 后重启应用，启动时会自动将 admin 密码重置为该值并清除 2FA
+2. 用新密码登录后台，修改为正式的强密码
+3. 从部署配置中移除 `SYSTEM_RESET_PASSWORD` 变量：重置动作一次性消费（应用会在 sys_config 表写入 `admin_password_reset_consumed` 标记，防止反复重置），如需再次重置，删除 sys_config 中该标记记录后重启即可
+
+### 历史版本预置账号的自动守卫
+
+历史版本在 `V2__init_data.sql` 中预置了 admin 账号，其密码哈希已随开源代码公开，存在被离线爆破的风险。应用每次启动时都会自动检测该公开哈希，命中即视为密码不可信，按 `SYSTEM_INIT_PASSWORD` 配置自动重置 admin 密码并清除 2FA（值由部署配置决定，代码不做弱值拦截；未配置时使用默认值 admin，生产环境请务必在 .env 设置强密码。不消费 `admin_password_reset_consumed` 标记，重置后哈希不再命中，天然幂等）。
+
+> 自 2026-12 版本起，初始化 SQL 已**不再预置 admin 账号**：新部署由应用启动时按 `SYSTEM_INIT_PASSWORD` 配置自动创建（未配置则默认 admin 并输出 WARN 日志），发布文件中不再携带任何密码哈希。本守卫仅服务于从历史版本升级、库中仍存在预置账号的存量用户。
 
 ## 5. 功能说明
 

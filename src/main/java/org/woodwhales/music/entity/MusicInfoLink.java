@@ -1,5 +1,7 @@
 package org.woodwhales.music.entity;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,7 +28,8 @@ public class MusicInfoLink implements Serializable {
     /**
      * 主键
      */
-    @TableId(value = "id", type = IdType.AUTO)
+    @TableId(value = "id", type = IdType.ASSIGN_ID)
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long id;
 
     /**
@@ -70,6 +73,7 @@ public class MusicInfoLink implements Serializable {
      * music表id
      */
     @TableField(value = "music_id")
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long musicId;
 
 }
