@@ -104,6 +104,19 @@ class 为：`page-container`的 html 源码
 
 #### 2.1.1 SQL 文件
 
+**PostgreSQL 版（当前分支使用，推荐）**
+
+文件位置：
+
+- woodwhales-music/doc/sql/open_music_适用postgresql版本_只含数据.sql
+
+文件说明：
+
+- 当前分支已迁移至 PostgreSQL（12 及以上版本），库表结构由应用内置 Flyway 自动迁移（[V1__init_tables.sql](./src/main/resources/db/migration/V1__init_tables.sql) 建表、[V2__init_data.sql](./src/main/resources/db/migration/V2__init_data.sql) 初始化数据），docker compose 方式启动会自动完成，无需手工导入 SQL；admin 账号不在 SQL 中预置，由应用启动时按 `SYSTEM_INIT_PASSWORD` 配置自动创建
+- 手工导入数据（已有表结构的库），则使用：open_music_适用postgresql版本_只含数据.sql，其中 alist 链接签名已同步刷新，导入即可正常播放
+
+**MySQL 版（仅适用于历史 v3.6.0 时代 MySQL 部署，当前分支不再维护）**
+
 文件位置：
 
 - woodwhales-music/doc/sql/open_music_适用高于v3.6.0版本.sql
@@ -368,7 +381,9 @@ woodwhales/woodwhales-music:latest
 
 ### 历史版本预置账号的自动守卫
 
-V2 历史版本在 `V2__init_data.sql` 中预置了 admin 账号，其密码哈希已随开源代码公开，存在被离线爆破的风险。应用每次启动时都会自动检测该公开哈希，命中即视为密码不可信，按 `SYSTEM_INIT_PASSWORD` 配置自动重置 admin 密码并清除 2FA（值由部署配置决定，代码不做弱值拦截；未配置时使用默认值 admin，生产环境请务必在 .env 设置强密码。不消费 `admin_password_reset_consumed` 标记，重置后哈希不再命中，天然幂等）。
+历史版本在 `V2__init_data.sql` 中预置了 admin 账号，其密码哈希已随开源代码公开，存在被离线爆破的风险。应用每次启动时都会自动检测该公开哈希，命中即视为密码不可信，按 `SYSTEM_INIT_PASSWORD` 配置自动重置 admin 密码并清除 2FA（值由部署配置决定，代码不做弱值拦截；未配置时使用默认值 admin，生产环境请务必在 .env 设置强密码。不消费 `admin_password_reset_consumed` 标记，重置后哈希不再命中，天然幂等）。
+
+> 自 2026-12 版本起，初始化 SQL 已**不再预置 admin 账号**：新部署由应用启动时按 `SYSTEM_INIT_PASSWORD` 配置自动创建（未配置则默认 admin 并输出 WARN 日志），发布文件中不再携带任何密码哈希。本守卫仅服务于从历史版本升级、库中仍存在预置账号的存量用户。
 
 ## 5. 功能说明
 
