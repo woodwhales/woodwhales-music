@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.woodwhales.music.config.AppConfig;
 import org.woodwhales.music.controller.index.ClickPlayParam;
 import org.woodwhales.music.model.MusicInfoVo;
 import org.woodwhales.music.service.SysConfigCacheService;
@@ -38,10 +39,14 @@ public class ViewController {
 	@Autowired
 	private SysConfigCacheService sysConfigCacheService;
 
+	@Autowired
+	private AppConfig appConfig;
+
 	@GetMapping({"", "index"})
 	public String index(Model model) {
 		List<MusicInfoVo> musicInfoVoList = musicService.listMusic();
 		model.addAttribute("musicInfoList", musicInfoVoList);
+		model.addAttribute("appVersion", appConfig.version);
 		SysConfigService.addMusicSite(true, model);
 		return "index";
 	}
