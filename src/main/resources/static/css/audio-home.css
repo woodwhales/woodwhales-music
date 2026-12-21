@@ -1,0 +1,425 @@
+/* ==========================================================================
+   woodwhales-music · 多音频首页（方案 A「频道 Tab 切换式」）新增样式
+   --------------------------------------------------------------------------
+   原则：旧站视觉语言 1:1 延续（stylesheets/style.css + my-css.css 零改动）：
+         #6c6c6c 灰底、#333 body、14px Helvetica、#258fb8 唯一强调色、700px 断点。
+         不做双栏 / 吸顶 / 毛玻璃 / 渐变 / 发光 / 黑胶 / 装饰动效。
+   本文件只补充：频道 Tab 条、列表内合集分组折叠、quiet 小封面、时长、单色 SVG 图标，
+   以及把旧站 #playlist 外壳平移到 #board 之后需要覆盖的少量旧规则。
+   加载顺序：style.css → my-css.css → audio-home.css（本文件后加载，同权重规则后写覆盖先写）。
+   ========================================================================== */
+
+/* ---------- 1. 播放器：单色 SVG 图标取代旧站 background-image 图标 ---------- */
+#player .ctrl .control .rewind,
+#player .ctrl .control .playback,
+#player .ctrl .control .playback.playing,
+#player .ctrl .control .fastforward,
+#player .ctrl .control .volume .mute,
+#player .ctrl .control .volume .mute.enable,
+#player .ctrl .progress .repeat,
+#player .ctrl .progress .repeat.once,
+#player .ctrl .progress .repeat.all,
+#player .ctrl .progress .shuffle {
+    background-image: none;
+}
+
+#player .cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#player .ctrl .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: top;
+}
+
+#player .ctrl .tag strong,
+#player .ctrl .tag span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#player .ctrl .progress::after {
+    content: "";
+    display: block;
+    clear: both;
+}
+
+#player .ctrl .progress .right .icon {
+    width: 22px;
+    height: 22px;
+    margin-left: 4px;
+}
+
+#player .ctrl .progress .right .icon svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* 播放 / 暂停、静音图标切换（等价旧站 .playback.playing / .mute.enable 的背景图切换） */
+.playback .ic-pause { display: none; }
+.playback.playing .ic-play { display: none; }
+.playback.playing .ic-pause { display: block; }
+.mute .ic-mute { display: none; }
+.mute.enable .ic-vol { display: none; }
+.mute.enable .ic-mute { display: block; }
+
+/* 循环模式：顺序 / 单曲(.once) / 列表(.all)，角标等价旧站 */
+#player .ctrl .progress .repeat.once::before {
+    content: "1";
+    position: absolute;
+    top: 1px;
+    right: -1px;
+    font-size: 8px;
+    line-height: 1;
+    font-weight: bold;
+}
+
+/* 滑条 thumb 定位（旧站缺 top，补上以保证跨浏览器一致） */
+.slider a {
+    top: 0;
+}
+
+/* 播放器大封面占位（无 coverUrl 时的首字色块） */
+#player .cover .ph {
+    font-size: 50px;
+    font-weight: bold;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.86);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    user-select: none;
+}
+
+#player .cover .ph svg {
+    width: 46px;
+    height: 46px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+#player .cover img {
+    display: block;
+}
+
+/* ---------- 2. 列表卡片（旧站 #playlist 外壳 + 内嵌 Tab 条） ---------- */
+#board {
+    width: 500px;
+    box-sizing: border-box;
+    margin: 0 auto 30px;
+    position: relative;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 5px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+#board, #board * {
+    box-sizing: border-box;
+}
+
+/* 频道 Tab：朴素「细底线 + 文字」样式，无胶囊 / 无计数徽标 / 无滑动指示条 */
+#tabs {
+    display: flex;
+    align-items: stretch;
+    padding: 0 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    user-select: none;
+}
+
+#tabs .tab {
+    position: relative;
+    flex: 0 0 auto;
+    padding: 11px 0 10px;
+    margin-right: 26px;
+    font-size: 13px;
+    line-height: 18px;
+    color: #aaa;
+    white-space: nowrap;
+    transition: color 0.3s;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+#tabs .tab:last-child { margin-right: 0; }
+#tabs .tab:hover { color: #fff; }
+#tabs .tab.active { color: #258fb8; font-weight: bold; }
+#tabs .tab.active:hover { color: #258fb8; }
+
+#tabs .tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: #258fb8;
+}
+
+/* 旧站 #playlist 自带外壳（背景/宽度/圆角/阴影），此处平移到 #board 上，故覆盖为「内嵌」 */
+#board #playlist {
+    background: none;
+    width: 100%;
+    margin: 0 auto;
+    padding: 10px 15px 8px;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#playlist {
+    list-style: none;
+    position: relative;
+    color: #aaa;
+    font-size: 12px;
+    line-height: 2;
+}
+
+/* 分区小标题 / 细线分隔（多频道信息架构需要清晰分段） */
+#playlist .sec {
+    padding: 1px 0 5px 25px;
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 1px;
+    color: #8f8f8f;
+    cursor: default;
+}
+
+#playlist .sec .cnt {
+    color: #787878;
+    letter-spacing: 0.5px;
+}
+
+#playlist .gsep {
+    height: 1px;
+    margin: 0 0 0 25px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 0;
+    line-height: 0;
+    padding-left: 0;
+}
+
+#playlist .gsep.main {
+    margin: 7px 0 8px 25px;
+}
+
+/* quiet 小封面（旧站 130px 封面的等比缩小版：深色块 + 1px #333 边 + 阴影 + 首字符） */
+#playlist .qcover {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    margin-right: 10px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid #333;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.8);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+    user-select: none;
+    overflow: hidden;
+}
+
+#playlist .qcover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* 旧站 li.playing 的 playing.png 换成内联 SVG 音符（位于行首 25px 留白内） */
+#board #playlist li.playing {
+    background-image: none;
+}
+
+#playlist .song.playing::before,
+#playlist .ep.playing::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 0;
+    bottom: 0;
+    width: 12px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='%23ffffff'%3E%3Cellipse cx='4.4' cy='12.2' rx='3.1' ry='2.4' transform='rotate(-20 4.4 12.2)'/%3E%3Cpath d='M6.4 12.1V2.2c2.4.6 4.4 2 5 4.4-1-1-2.4-1.5-3.7-1.4v6.9z'/%3E%3C/svg%3E") no-repeat left center;
+    background-size: 12px 12px;
+}
+
+/* 单曲行：旧站 li 的配色与状态（#aaa / 12px / 行高 2 / hover 变白 / playing 白粗体），
+   改为 flex 以容纳小封面和时长 */
+#playlist .song {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 5px 0 5px 25px;
+    color: #aaa;
+    cursor: pointer;
+    transition: color 0.3s;
+    font-size: 12px;
+}
+
+#playlist .song:hover { color: #fff; }
+#playlist .song.playing { color: #fff; font-weight: bold; }
+
+#playlist .song .m {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#playlist .song .s { color: #8c8c8c; }
+#playlist .song:hover .s { color: #a6a6a6; }
+#playlist .song.playing .s { color: #b9b9b9; font-weight: normal; }
+
+#playlist .dur {
+    flex: 0 0 auto;
+    margin-left: 10px;
+    line-height: 18px;
+    color: #7e7e7e;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s;
+}
+
+#playlist .song:hover .dur { color: #a6a6a6; }
+#playlist .song.playing .dur { color: #b9b9b9; font-weight: normal; }
+
+/* 合集分组：头部一行（展开箭头 + 小封面 + 作品名 + 共 N 集），展开后集与作品名左对齐 */
+#playlist .col-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 7px 0 7px 25px;
+    color: #aaa;
+    cursor: pointer;
+    transition: color 0.3s;
+}
+
+#playlist .col-head .arrow {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8c8c8c;
+    transition: transform 0.2s, color 0.3s;
+}
+
+#playlist .col-head:hover .arrow { color: #fff; }
+#playlist .col-group.open > .col-head .arrow { transform: rotate(90deg); color: #258fb8; }
+#playlist .col-group.open > .col-head:hover .arrow { color: #258fb8; }
+
+#playlist .col-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: #ddd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.3s;
+}
+
+#playlist .col-head:hover .col-title { color: #fff; }
+
+#playlist .col-count {
+    flex: 0 0 auto;
+    margin-left: 10px;
+    line-height: 18px;
+    color: #8c8c8c;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s;
+}
+
+#playlist .col-head:hover .col-count { color: #b5b5b5; }
+
+#playlist .eps {
+    list-style: none;
+    display: none;
+    padding: 0 0 3px;
+}
+
+#playlist .col-group.open > .eps { display: block; }
+
+/* 集行：缩进 61px = 25(行首留白) + 26(小封面) + 10(间距)，与合集作品名左对齐 */
+#playlist .ep {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 2px 0 2px 61px;
+    color: #9a9a9a;
+    cursor: pointer;
+    transition: color 0.3s;
+    line-height: 2;
+    font-size: 12px;
+}
+
+#playlist .ep:hover { color: #fff; }
+#playlist .ep.playing { color: #fff; font-weight: bold; }
+
+#playlist .ep .ep-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#playlist .ep .dur { color: #7f7f7f; }
+#playlist .ep:hover .dur { color: #a6a6a6; }
+#playlist .ep.playing .dur { color: #b9b9b9; font-weight: normal; }
+
+#playlist .ep-more {
+    padding: 3px 0 4px 61px;
+    color: #258fb8;
+    cursor: pointer;
+    transition: color 0.3s;
+    line-height: 2;
+    font-size: 12px;
+}
+
+#playlist .ep-more:hover { color: #fff; }
+
+#playlist .empty {
+    padding: 14px 0 14px 25px;
+    color: #8a8a8a;
+    cursor: default;
+}
+
+/* ---------- 3. 响应式（旧站 700px 断点：播放器 / 列表宽 85%，隐藏音量） ---------- */
+@media screen and (max-width: 700px) {
+    #player, #board { width: 85%; }
+    #board #playlist { width: 100%; }
+    #tabs .tab { margin-right: 18px; }
+    .volume { display: none; }
+}
+
+@media screen and (min-width: 700px) {
+    #player, #board { width: 500px; }
+    #board #playlist { width: 100%; }
+}
+
+@media screen and (max-width: 350px) {
+    /* 超窄屏兜底，避免 85% + 50px 内边距横向溢出 */
+    #player, #board { width: 82%; }
+    #player .ctrl { margin-left: 140px; }
+    #player .ctrl .progress .right .icon { width: 20px; margin-left: 2px; }
+}
+
+/* 键盘聚焦可见（不改动鼠标态外观） */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid #258fb8; outline-offset: 2px; }
