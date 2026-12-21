@@ -48,6 +48,37 @@
                     <el-form-item label="专辑" prop="album">
                         <el-input v-model.trim="dataForm.album"></el-input>
                     </el-form-item>
+                    <el-form-item label="内容类型" prop="contentType">
+                        <el-select v-model="dataForm.contentType" size="small" @change="onChangeContentType">
+                            <el-option
+                                    v-for="item in sys.contentTypes"
+                                    :key="item.code"
+                                    :label="item.name"
+                                    :value="item.code">
+                            </el-option>
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item label="所属合集" prop="collectionId">
+                        <el-select v-model="dataForm.collectionId" size="small" clearable filterable
+                                   placeholder="留空 = 独立条目" @change="onChangeCollection">
+                            <el-option
+                                    v-for="item in collectionOptions"
+                                    :key="item.id"
+                                    :label="item.title"
+                                    :value="item.id">
+                            </el-option>
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item label="集序号" prop="episodeNo">
+                        <el-input-number v-model="dataForm.episodeNo" :min="1" :disabled="!dataForm.collectionId"
+                                         size="small"></el-input-number>
+                        <span style="color: #909399; margin-left: 10px">选择所属合集后可填，留空按排序位置自动编号</span>
+                    </el-form-item>
+                    <el-form-item label="时长" prop="durationSeconds">
+                        <el-input-number v-model="dataForm.durationSeconds" :min="0" size="small"></el-input-number>
+                        <span style="color: #909399; margin-left: 10px">秒</span>
+                        <el-button type="primary" size="mini" style="margin-left: 10px" @click="onReadDuration">读取时长</el-button>
+                    </el-form-item>
                     <el-form-item label="封面" prop="coverUrl" v-show="dataForm.coverUrl">
                         <el-image :src="dataForm.coverUrl" style="width: 130px; height: 130px"></el-image>
                         <el-link style="margin-left: 10px" :underline="false" @click="downloadImage" v-show="sys.downloadImageSuccess">下载</el-link>
@@ -228,6 +259,10 @@
                     album: '',
                     coverUrl: '',
                     sort: null,
+                    contentType: 'music',
+                    collectionId: null,
+                    episodeNo: null,
+                    durationSeconds: null,
                     linkList: [
                         {
                             linkSource: 0,
@@ -253,6 +288,8 @@
                     quickTagNameList: [],
                     music: [[${music}]],
                     musicDeleted: [[${musicDeleted != null ? musicDeleted : false}]],
+                    contentTypes: [[${contentTypes}]],
+                    collections: [[${collections}]],
                     activeNames: null,
                     autoFill: 'true',
                     audioSuffix: '.mp3',
@@ -285,12 +322,20 @@
                         { required: true, message: '请输入作者', trigger: 'blur' }
                     ],
                     album: [
-                        { required: true, message: '请输入专辑', trigger: 'blur' }
+                        { validator: this.validateAlbum, trigger: 'blur' }
                     ],
                     sort: [
                         { type: 'number', message: 'sort必须为数字值'}
                     ]
                 }
+            }
+        },
+        computed: {
+            // 频道↔合集联动：所属合集下拉只展示当前频道下的合集
+            collectionOptions() {
+                const contentType = this.dataForm.contentType;
+                const collections = this.sys.collections || [];
+                return collections.filter(item => !contentType || item.contentType === contentType);
             }
         },
         mounted() {
@@ -308,6 +353,61 @@
             this.destroyAplayer();
         },
         methods: {
+            // 专辑校验：音乐频道必填，其它频道（有声小说 / 电影音频）可空
+            validateAlbum(rule, value, callback) {
+                if(this.dataForm.contentType === 'music' && (!value || !value.trim())) {
+                    callback(new Error('请输入专辑'));
+                    return;
+                }
+                callback();
+            },
+            onChangeContentType() {
+                // 切频道后原合集可能不属于当前频道，主动清空，避免提交时后端报「合集与内容类型不一致」
+                if(this.dataForm.collectionId) {
+                    const stillValid = this.collectionOptions.some(item => item.id === this.dataForm.collectionId);
+                    if(!stillValid) {
+                        this.dataForm.collectionId = null;
+                        this.dataForm.episodeNo = null;
+                    }
+                }
+            },
+            onChangeCollection(value) {
+                // el-select clearable 清空时值为 ''，统一归一到 null；选中合集时未填序号则默认 1
+                if(!value) {
+                    this.dataForm.collectionId = null;
+                    this.dataForm.episodeNo = null;
+                    return;
+                }
+                this.dataForm.collectionId = String(value);
+                if(!this.dataForm.episodeNo) {
+                    this.dataForm.episodeNo = 1;
+                }
+            },
+            onReadDuration() {
+                const link = this.dataForm.linkList[this.sys.linkSourceIndex];
+                const audioUrl = link && link.linkMap ? link.linkMap.AUDIO_LINK : null;
+                if(!audioUrl) {
+                    this.$message.warning('请先填写音频链接');
+                    return;
+                }
+                try {
+                    const audio = new Audio(audioUrl);
+                    audio.onloadedmetadata = () => {
+                        const durationSeconds = Math.round(audio.duration);
+                        if(!isFinite(durationSeconds) || durationSeconds <= 0) {
+                            this.$message.warning('读取失败，请手工填写');
+                            return;
+                        }
+                        this.dataForm.durationSeconds = durationSeconds;
+                        this.$message.success('已读取时长：' + durationSeconds + ' 秒');
+                    };
+                    audio.onerror = () => {
+                        this.$message.warning('读取失败，请手工填写');
+                    };
+                } catch (e) {
+                    this.$message.warning('读取失败，请手工填写');
+                }
+            },
             onAddMusicTag() {
                 axios.post('/admin/saveOrUpdateTag', this.addTagForm)
                     .then(response => {
@@ -435,6 +535,11 @@
                     this.dataForm.musicName = this.sys.music.title;
                     this.dataForm.artist = this.sys.music.artist;
                     this.dataForm.album = this.sys.music.album;
+                    this.dataForm.contentType = this.sys.music.contentType || 'music';
+                    this.dataForm.collectionId = this.sys.music.collectionId ? String(this.sys.music.collectionId) : null;
+                    this.dataForm.episodeNo = this.sys.music.episodeNo || null;
+                    this.dataForm.durationSeconds = (this.sys.music.durationSeconds === null || this.sys.music.durationSeconds === undefined)
+                        ? null : this.sys.music.durationSeconds;
                     this.dataForm.linkList = this.sys.music.linkList;
                     this.dataForm.sort = this.sys.music.sort;
                     this.dataForm.tagList = this.sys.music.tagList;
@@ -552,6 +657,12 @@
                     if (!valid) {
                         return false;
                     }
+                    // 归一：无合集时清空集序号；clearable 清空过的下拉值为 ''，归一成 null，
+                    // 避免后端把空串反序列化成 Long 时报错
+                    if(!this.dataForm.collectionId) {
+                        this.dataForm.collectionId = null;
+                        this.dataForm.episodeNo = null;
+                    }
                     axios.post('./createOrUpdateMusic', this.dataForm)
                         .then(response => {
                             if(response.data.code === 0) {
@@ -620,6 +731,10 @@
                 this.dataForm.artist = ''
                 this.dataForm.album = ''
                 this.dataForm.sort = null
+                this.dataForm.contentType = 'music'
+                this.dataForm.collectionId = null
+                this.dataForm.episodeNo = null
+                this.dataForm.durationSeconds = null
             },
             initSys: function () {
                 this.sys.downloadImageSuccess = true

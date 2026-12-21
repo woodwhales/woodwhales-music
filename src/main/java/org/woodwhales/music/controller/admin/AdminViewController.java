@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.woodwhales.music.enums.MusicPlatformTypeEnum;
 import org.woodwhales.music.exception.DataNotFoundException;
 import org.woodwhales.music.model.MusicDetailInfo;
+import org.woodwhales.music.service.audio.AudioCollectionService;
+import org.woodwhales.music.service.audio.AudioContentTypeService;
 import org.woodwhales.music.service.music.MusicStoreService;
 import org.woodwhales.music.service.music.impl.MusicServiceImpl;
 import org.woodwhales.music.service.sysConfig.SysConfigService;
@@ -38,6 +40,12 @@ public class AdminViewController {
 
     @Autowired
     private MusicStoreService musicStoreService;
+
+    @Autowired
+    private AudioContentTypeService audioContentTypeService;
+
+    @Autowired
+    private AudioCollectionService audioCollectionService;
 
     @GetMapping("")
     public String index(Model model) {
@@ -86,6 +94,7 @@ public class AdminViewController {
         List<MusicPlatformTypeEnum> musicPlatformTypes = Arrays.asList(MusicPlatformTypeEnum.values());
         model.addAttribute("musicPlatformTypes", musicPlatformTypes);
         model.addAttribute("musicStore", musicStoreService.getMusicStore());
+        addAudioDicts(model);
 
         MusicDetailInfo musicDetailInfo = null;
         if(Objects.nonNull(id)) {
@@ -104,8 +113,22 @@ public class AdminViewController {
         model.addAttribute("musicStore", musicStoreService.getMusicStore());
         List<MusicPlatformTypeEnum> musicPlatformTypes = Arrays.asList(MusicPlatformTypeEnum.values());
         model.addAttribute("musicPlatformTypes", musicPlatformTypes);
+        addAudioDicts(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
         return "add";
+    }
+
+    /**
+     * 合集管理页：/admin/collection
+     *
+     * @param model 视图模型
+     * @return admin2/collection 视图
+     */
+    @GetMapping({"collection"})
+    public String collection(Model model) {
+        model.addAttribute("contentTypes", audioContentTypeService.listEnabled());
+        SysConfigService.addMusicSiteWithoutRecordVisits(model);
+        return "admin2/collection";
     }
 
     @GetMapping({"export"})
@@ -126,8 +149,21 @@ public class AdminViewController {
         model.addAttribute("musicDeleted", true);
         model.addAttribute("musicPlatformTypes", Arrays.asList(MusicPlatformTypeEnum.values()));
         model.addAttribute("musicStore", musicStoreService.getMusicStore());
+        addAudioDicts(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
         return "admin2/add";
+    }
+
+    /**
+     * 音乐表单（新增 / 编辑 / 数据不存在回退）所需的音频下拉字典：
+     * contentTypes —— 启用中的频道字典；collections —— 全部存活合集（前端按频道联动过滤）。
+     * 三个入口都必须注入，否则回退到表单时下拉为空，模板取值会出问题。
+     *
+     * @param model 视图模型
+     */
+    private void addAudioDicts(Model model) {
+        model.addAttribute("contentTypes", audioContentTypeService.listEnabled());
+        model.addAttribute("collections", audioCollectionService.listAllEnabled());
     }
 
 }

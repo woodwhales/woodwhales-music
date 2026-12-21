@@ -45,12 +45,16 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 	private AudioContentTypeService audioContentTypeService;
 
 	/**
-	 * 首页使用：全部存活合集，按 sort asc, id desc
+	 * 首页使用：全部存活合集，按 content_type asc, sort asc, id desc
+	 * <p>
+	 * 频道内顺序即「sort asc, id desc」（§2.3 规则 6）；先按 content_type 排是为了让
+	 * 同一频道的合集天然连续，前端按频道过滤后无需再排一次。
 	 *
 	 * @return 合集列表，不返回 null
 	 */
 	public List<AudioCollection> listAllEnabled() {
 		return this.list(Wrappers.<AudioCollection>lambdaQuery()
+				.orderByAsc(AudioCollection::getContentType)
 				.orderByAsc(AudioCollection::getSort)
 				.orderByDesc(AudioCollection::getId));
 	}
