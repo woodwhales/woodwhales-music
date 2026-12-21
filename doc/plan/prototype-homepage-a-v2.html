@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>woodwhales-music · 方案 A 首页视觉重构稿 v2</title>
+<style>
+/* ==========================================================================
+   woodwhales-music · 方案 A「频道 Tab 切换式」首页 · 视觉重构稿 v2
+   单文件自包含：内联 CSS / 原生 JS / 内联 SVG，零外部依赖
+   设计关键词：深色唱片质感 · 双栏 Now Playing · 琥珀点缀 · 动态封面色
+   ========================================================================== */
+
+/* ---------- 1. 设计变量与基础 ---------- */
+:root {
+  --proto-h: 32px;                 /* 顶部原型说明条高度 */
+  --bg: #07080c;
+  --text: #f3f5f9;
+  --text-2: rgba(236, 240, 248, .68);
+  --text-3: rgba(236, 240, 248, .46);
+  --line: rgba(255, 255, 255, .085);
+  --line-2: rgba(255, 255, 255, .15);
+  --brand: #f4c566;
+  --brand-2: #ffb84d;
+  --c-music: #f4c566;
+  --c-audiobook: #68d8c5;
+  --c-movie: #9aa9ff;
+  --h: 214deg;                     /* 当前封面主色相（随播放切换，由 JS 更新） */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(.25, .8, .3, 1);
+}
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.16) transparent; }
+body {
+  min-height: 100vh; background: var(--bg); color: var(--text);
+  font-family: var(--font); font-size: 14px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; }
+svg { display: block; }
+[hidden] { display: none !important; }
+::selection { background: rgba(244, 197, 102, .32); color: #fff; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 8px; }
+::-webkit-scrollbar { width: 10px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 99px; border: 3px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.24); }
+
+/* ---------- 2. 背景：墨色底 + 随封面流动的环境光 + 细颗粒 ---------- */
+#bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #07080c; }
+#bg .glow { position: absolute; border-radius: 50%; }
+#bg .glow-a {
+  width: 900px; height: 900px; left: -220px; top: -320px;
+  background: radial-gradient(circle at 50% 50%, hsla(var(--h), 85%, 56%, .34) 0%, hsla(var(--h), 85%, 56%, .10) 38%, transparent 68%);
+  transition: opacity .6s ease;
+}
+#bg .glow-b {
+  width: 760px; height: 760px; right: -260px; top: 6%;
+  background: radial-gradient(circle at 50% 50%, rgba(122, 92, 255, .22) 0%, rgba(122, 92, 255, .06) 40%, transparent 68%);
+}
+#bg .glow-c {
+  width: 820px; height: 820px; left: 30%; bottom: -480px;
+  background: radial-gradient(circle at 50% 50%, rgba(40, 170, 200, .16) 0%, transparent 66%);
+}
+#bg .grain {
+  position: absolute; inset: 0; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 3. 原型说明条（非功能稿区域） ---------- */
+#proto-bar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--proto-h); z-index: 100;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 0 14px; white-space: nowrap; overflow: hidden;
+  font-size: 11.5px; color: var(--text-2);
+  background: rgba(7, 8, 12, .78);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+}
+#proto-bar .ptag {
+  flex: 0 0 auto; font-size: 10px; font-weight: 700; letter-spacing: .08em;
+  color: #1a1405; background: var(--brand); padding: 2px 8px; border-radius: 99px; line-height: 1.5;
+}
+#proto-bar b { color: var(--text); font-weight: 600; letter-spacing: .01em; flex: 0 0 auto; }
+#proto-bar .phint { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+#proto-bar .pmobile { display: none; color: var(--text-3); }
+
+/* ---------- 4. 页面骨架与顶部品牌区 ---------- */
+.shell { max-width: 1060px; margin: 0 auto; padding: calc(var(--proto-h) + 30px) 32px 0; }
+.mast { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 13px;
+  display: grid; place-items: center; color: #1b1404;
+  background: linear-gradient(140deg, #ffdc8a 0%, #f4c566 45%, #e0a23c 100%);
+  box-shadow: 0 8px 22px -8px rgba(244, 197, 102, .65), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+.brand-text { min-width: 0; }
+.brand-name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
+.brand-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mast-link {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 99px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+  color: var(--text-2); font-size: 12px; font-weight: 500;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.mast-link:hover { color: var(--text); border-color: var(--line-2); background: rgba(255, 255, 255, .06); }
+
+/* 桌面双栏：左侧常驻播放器（340）+ 右列内容流（自适应） */
+.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 44px; align-items: start; }
+
+/* ---------- 5. 播放器卡片（Now Playing） ---------- */
+.now {
+  position: sticky; top: calc(var(--proto-h) + 22px);
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "top" "art" "meta" "prog" "ctrl";
+  row-gap: 16px; padding: 22px 24px 24px; border-radius: 28px;
+  background: linear-gradient(180deg, rgba(255,255,255,.075) 0%, rgba(255,255,255,.032) 55%, rgba(255,255,255,.045) 100%);
+  border: 1px solid rgba(255, 255, 255, .09);
+  box-shadow: 0 40px 80px -40px hsla(var(--h), 80%, 45%, .55), 0 20px 50px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transition: box-shadow .5s ease;
+}
+.now-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
+.now-label {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: .14em; color: var(--text-2);
+}
+.now.idle .now-label .eq { display: none; }
+
+.art-stage { grid-area: art; position: relative; width: 256px; height: 256px; }
+.art-stage .cover {
+  position: absolute; left: 0; top: 0; width: 256px; height: 256px; border-radius: 22px; z-index: 1;
+  box-shadow: 0 22px 44px -16px hsla(var(--h), 85%, 40%, .85), 0 4px 14px rgba(0, 0, 0, .5);
+}
+.art-stage .cover .ph { font-size: 92px; }
+.art-stage .cover .ph svg { width: 84px; height: 84px; }
+.cover.pop { animation: coverPop .45s cubic-bezier(.2, .7, .3, 1); }
+@keyframes coverPop {
+  from { opacity: .5; transform: scale(.94) rotate(-1.5deg); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* 黑胶唱片：从封面右侧探出，播放时旋转 */
+.disc {
+  position: absolute; z-index: 0; top: 16px; left: 62px; width: 224px; height: 224px; border-radius: 50%;
+  background:
+    conic-gradient(from 20deg, transparent 0 10%, rgba(255,255,255,.13) 13%, transparent 17% 55%, rgba(255,255,255,.08) 58%, transparent 62%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,.065) 0 1px, rgba(0,0,0,0) 1px 5px),
+    radial-gradient(circle at 50% 50%, #191b24 0%, #0b0c11 72%);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .07);
+  animation: spin 16s linear infinite; animation-play-state: paused;
+}
+body.is-playing .disc { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.disc::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #07080c 0 7px, hsl(var(--h), 62%, 56%) 8px 78%, hsl(calc(var(--h) + 30deg), 55%, 36%) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+.disc::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 -18px 34px rgba(0, 0, 0, .5);
+}
+
+.cover-badge {
+  position: absolute; left: 12px; top: 12px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 99px;
+  font-size: 11px; font-weight: 600; color: #fff;
+  background: rgba(8, 9, 14, .44); border: 1px solid rgba(255, 255, 255, .16);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.cover-badge svg { color: var(--tc, #fff); }
+
+.now-meta { grid-area: meta; min-width: 0; }
+.now-title {
+  font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.now-sub { margin-top: 5px; display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.now-sub .sep { color: var(--text-3); flex: 0 0 auto; }
+.now-sub .artist { overflow: hidden; text-overflow: ellipsis; }
+.now-sub .album { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+
+.progress { grid-area: prog; }
+.progress .times { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+
+.controls { grid-area: ctrl; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.play-btn {
+  width: 54px; height: 54px; margin: 0 8px; border-radius: 50%;
+  display: grid; place-items: center; background: #fff; color: #0b0c11;
+  box-shadow: 0 10px 26px -8px rgba(255, 255, 255, .35), 0 4px 12px rgba(0, 0, 0, .4);
+  transition: transform .15s ease, box-shadow .2s ease;
+}
+.play-btn:hover { transform: scale(1.05); box-shadow: 0 14px 30px -8px rgba(255, 255, 255, .45), 0 4px 12px rgba(0, 0, 0, .4); }
+.play-btn:active { transform: scale(.95); }
+.ic-play { transform: translateX(1.5px); }
+
+/* ---------- 6. 通用小件：按钮、滑条、均衡器、标签 ---------- */
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--text-2); transition: color .2s, background .2s, transform .15s;
+}
+.icon-btn:hover { color: var(--text); background: rgba(255, 255, 255, .07); }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn.on { color: var(--brand); }
+.icon-btn.on:hover { color: var(--brand); background: rgba(244, 197, 102, .1); }
+
+.volume { display: flex; align-items: center; gap: 4px; margin-right: -6px; }
+.volume .icon-btn { width: 30px; height: 30px; }
+.vol-slider { width: 66px; height: 22px; display: flex; align-items: center; cursor: pointer; }
+.vol-slider .slider { height: 3px; }
+.vol-slider .fill { background: rgba(255, 255, 255, .82); }
+
+.slider { position: relative; flex: 1; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .14); }
+.slider::before { content: ""; position: absolute; left: -2px; right: -2px; top: -10px; bottom: -10px; }
+.slider .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 99px; background: rgba(255, 255, 255, .86); transition: width .25s linear; }
+.slider .fill::after {
+  content: ""; position: absolute; right: -5px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  opacity: 0; transform: scale(.5); transition: opacity .15s, transform .15s;
+}
+.slider:hover .fill::after { opacity: 1; transform: scale(1); }
+#progSlider { cursor: pointer; }
+#progSlider .fill { background: linear-gradient(90deg, var(--brand), var(--brand-2)); box-shadow: 0 0 10px rgba(244, 197, 102, .35); }
+
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.eq i { width: 2.5px; border-radius: 2px; background: var(--brand); height: 100%; transform-origin: bottom; animation: eqBar .9s ease-in-out infinite alternate; animation-play-state: paused; }
+.eq i:nth-child(1) { height: 45%; animation-duration: .8s; animation-delay: -.2s; }
+.eq i:nth-child(2) { height: 100%; animation-duration: 1.05s; animation-delay: -.5s; }
+.eq i:nth-child(3) { height: 65%; animation-duration: .75s; animation-delay: -.1s; }
+body.is-playing .eq i { animation-play-state: running; }
+.now-label .eq { height: 10px; }
+.now-label .eq i { width: 2px; }
+@keyframes eqBar { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+
+.tc-music { --tc: var(--c-music); }
+.tc-audiobook { --tc: var(--c-audiobook); }
+.tc-movie { --tc: var(--c-movie); }
+.type-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 6px; border-radius: 6px;
+  font-size: 11px; font-weight: 600; line-height: 1; color: var(--tc);
+  background: rgba(255, 255, 255, .06);
+  background: color-mix(in srgb, var(--tc) 13%, transparent);
+}
+
+/* ---------- 7. 封面生成（CSS 渐变 + 几何纹理 + 首字符，无外部图片） ---------- */
+.art {
+  position: relative; overflow: hidden; display: grid; place-items: center;
+  background:
+    radial-gradient(120% 100% at 16% 10%, hsla(var(--h), 95%, 80%, .5) 0%, hsla(var(--h), 95%, 70%, 0) 56%),
+    radial-gradient(90% 85% at 88% 92%, hsla(calc(var(--h) + 38deg), 90%, 62%, .42) 0%, transparent 62%),
+    linear-gradient(152deg, hsl(var(--h), 58%, 46%) 0%, hsl(calc(var(--h) + 16deg), 56%, 27%) 55%, hsl(calc(var(--h) + 26deg), 52%, 16%) 100%);
+}
+.art::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(128deg, rgba(255, 255, 255, .09) 0 1.5px, transparent 1.5px 11px);
+  -webkit-mask-image: linear-gradient(160deg, rgba(0, 0, 0, .9), transparent 62%);
+  mask-image: linear-gradient(160deg, rgba(0, 0, 0, .9), transparent 62%);
+  opacity: .6;
+}
+.art::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 36%, rgba(0, 0, 0, .26) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+.art .ph {
+  position: relative; z-index: 1; color: rgba(255, 255, 255, .95); font-weight: 800; line-height: 1;
+  letter-spacing: -.02em; text-shadow: 0 3px 14px rgba(0, 0, 0, .35); user-select: none;
+}
+
+/* ---------- 8. 内容流：频道 Tab（下划线指示条 + 计数） ---------- */
+.feed { min-width: 0; }
+.tabs-wrap {
+  position: sticky; top: var(--proto-h); z-index: 40;
+  margin: 0 -12px 4px; padding: 4px 12px 0;
+  background: rgba(7, 8, 12, .88);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .07), 0 14px 24px -18px rgba(0, 0, 0, .9);
+}
+.tabs-track { position: relative; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.tabs-track::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  height: 46px; padding: 0 12px; border-radius: 10px 10px 0 0;
+  color: var(--text-3); font-size: 14px; font-weight: 500; white-space: nowrap;
+  transition: color .2s ease;
+}
+.tab svg { opacity: .8; transition: color .2s, opacity .2s; }
+.tab .cnt {
+  min-width: 22px; padding: 1px 7px; border-radius: 99px; text-align: center; line-height: 1.5;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--text-3); background: rgba(255, 255, 255, .06);
+  transition: color .2s, background .2s;
+}
+.tab:hover { color: var(--text-2); }
+.tab:hover svg { opacity: 1; }
+.tab.active { color: var(--text); font-weight: 600; }
+.tab.active svg { color: var(--brand); opacity: 1; }
+.tab.active .cnt { color: #1b1404; background: var(--brand); }
+.tab-ink {
+  position: absolute; left: 0; bottom: 0; width: 0; height: 2.5px; border-radius: 99px;
+  background: var(--brand); box-shadow: 0 0 12px rgba(244, 197, 102, .6);
+  pointer-events: none;
+  transition: left .28s var(--ease), width .28s var(--ease);
+}
+
+/* ---------- 9. 分区标题 ---------- */
+.sec-head { display: flex; align-items: center; gap: 10px; margin: 28px 2px 10px; }
+.sec-head:first-child { margin-top: 14px; }
+.sec-ic {
+  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
+  color: var(--text-2); background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+}
+.sec-ic[class*="tc-"] {
+  color: var(--tc); border-color: transparent;
+  background: color-mix(in srgb, var(--tc) 13%, transparent);
+}
+.sec-title { font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; }
+.sec-count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* ---------- 10. 单曲平铺列表 ---------- */
+.tracks { display: flex; flex-direction: column; gap: 2px; }
+.track {
+  position: relative; display: flex; align-items: center; gap: 14px;
+  padding: 8px 12px 8px 10px; border-radius: 14px; cursor: pointer;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.track:hover { background: rgba(255, 255, 255, .055); }
+.track.playing {
+  background: linear-gradient(90deg, rgba(244, 197, 102, .13), rgba(244, 197, 102, .02) 72%);
+  box-shadow: inset 0 0 0 1px rgba(244, 197, 102, .16);
+}
+.t-idx {
+  flex: 0 0 auto; width: 26px; height: 46px; display: grid; place-items: center;
+  color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.t-idx > * { grid-area: 1 / 1; place-self: center; transition: opacity .15s ease; }
+.t-idx .t-play, .t-idx .eq { opacity: 0; }
+.t-idx .t-play { color: var(--text); display: grid; place-items: center; }
+.track:not(.playing):hover .t-idx .num { opacity: 0; }
+.track:not(.playing):hover .t-idx .t-play { opacity: 1; }
+.track.playing .t-idx .num { opacity: 0; }
+.track.playing .t-idx .eq { opacity: 1; }
+
+.t-art { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 11px; box-shadow: 0 6px 14px -6px hsla(var(--h), 80%, 30%, .85); }
+.t-art .ph { font-size: 17px; }
+.t-main { flex: 1 1 auto; min-width: 0; }
+.t-title { font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .18s; }
+.t-sub { margin-top: 2px; font-size: 12px; color: var(--text-3); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track:hover .t-sub { color: var(--text-2); }
+.track.playing .t-title { color: #ffe2ab; }
+.track.playing .t-sub { color: var(--text-2); }
+.t-dur { flex: 0 0 auto; margin-left: 6px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; letter-spacing: .02em; transition: color .18s; }
+.track:hover .t-dur { color: var(--text-2); }
+
+/* ---------- 11. 合集卡片与剧集折叠 ---------- */
+.cols { display: flex; flex-direction: column; gap: 10px; }
+.col {
+  border-radius: 18px; overflow: hidden;
+  background: rgba(255, 255, 255, .038); border: 1px solid rgba(255, 255, 255, .075);
+  transition: background .2s ease, border-color .2s ease, box-shadow .25s ease;
+}
+.col:hover { background: rgba(255, 255, 255, .055); border-color: rgba(255, 255, 255, .12); }
+.col.open { background: rgba(255, 255, 255, .055); border-color: rgba(255, 255, 255, .13); box-shadow: 0 18px 40px -24px rgba(0, 0, 0, .85); }
+.col-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 12px; cursor: pointer; }
+.col-art { flex: 0 0 auto; width: 62px; height: 62px; border-radius: 14px; box-shadow: 0 8px 18px -8px hsla(var(--h), 80%, 32%, .85); }
+.col-art .ph { font-size: 24px; }
+.col-info { flex: 1 1 auto; min-width: 0; }
+.col-title { font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-sub { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
+.col-sub .sub-text { overflow: hidden; text-overflow: ellipsis; }
+.col-side { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+.col-count { font-size: 11.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.col-count b { font-size: 15px; font-weight: 600; color: var(--text-2); margin-right: 1px; }
+.col-chev {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--text-2); background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .07);
+  transition: transform .28s var(--ease), background .2s, color .2s, border-color .2s;
+}
+.col-head:hover .col-chev { color: var(--text); background: rgba(255, 255, 255, .1); }
+.col.open .col-chev { transform: rotate(180deg); color: #1b1404; background: var(--brand); border-color: transparent; }
+
+.col-body { display: none; }
+.col.open .col-body { display: block; border-top: 1px solid rgba(255, 255, 255, .07); padding: 8px 12px 10px; animation: unfold .3s ease; }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.eps { padding-left: 76px; }   /* 与合集标题左对齐：12(卡内边距) + 62(封面) + 14(间距) - 12(body 内边距) */
+.ep {
+  display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px 0 4px; border-radius: 10px; cursor: pointer;
+  color: var(--text-2); font-size: 13.5px; transition: background .15s, color .15s;
+}
+.ep:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+.ep-ic { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; color: var(--text-3); }
+.ep-ic > * { grid-area: 1 / 1; place-self: center; transition: opacity .15s ease; }
+.ep-ic .ep-play { display: grid; place-items: center; opacity: 0; }
+.ep-ic .eq { opacity: 0; }
+.ep:hover .ep-ic .ep-play { opacity: 1; }
+.ep.playing { color: #ffe2ab; font-weight: 600; background: rgba(244, 197, 102, .085); }
+.ep.playing .ep-ic .ep-play { opacity: 0; }
+.ep.playing .ep-ic .eq { opacity: 1; }
+.ep-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .01em; }
+.ep-dur { flex: 0 0 auto; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 400; }
+.ep-more {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 38px; margin-top: 6px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .02);
+  color: var(--text-2); font-size: 12.5px; font-weight: 500; letter-spacing: .01em;
+  transition: color .2s, border-color .2s, background .2s;
+}
+.ep-more:hover { color: var(--brand); border-color: rgba(244, 197, 102, .35); background: rgba(244, 197, 102, .07); }
+
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 0; color: var(--text-3); font-size: 13px; }
+
+/* ---------- 12. 页脚与回到顶部 ---------- */
+.site-foot { margin-top: 68px; padding: 26px 0 34px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
+.foot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.foot-brand { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; font-size: 12.5px; }
+.foot-brand small { font-weight: 400; color: var(--text-3); font-size: 11.5px; margin-left: 2px; }
+.mini-mark { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #1b1404; background: linear-gradient(140deg, #ffdc8a, #e0a23c); }
+.foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
+.foot-links a { color: var(--text-2); transition: color .2s; }
+.foot-links a:hover { color: var(--brand); }
+.foot-meta { margin-top: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 20px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-3); line-height: 1.8; }
+.foot-stats { display: flex; flex-wrap: wrap; gap: 2px 0; }
+.foot-stats span { white-space: nowrap; }
+.foot-stats span + span::before { content: "·"; margin: 0 7px; opacity: .55; }
+.foot-copy { white-space: nowrap; }
+
+#toTop {
+  position: fixed; right: 26px; bottom: 26px; z-index: 60; width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--text-2);
+  background: rgba(18, 20, 28, .84); border: 1px solid var(--line-2);
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .8);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  opacity: 0; pointer-events: none; transform: translateY(8px);
+  transition: opacity .25s, transform .25s, color .2s, border-color .2s;
+}
+#toTop.show { opacity: 1; pointer-events: auto; transform: none; }
+#toTop:hover { color: var(--brand); border-color: rgba(244, 197, 102, .4); }
+
+/* ---------- 13. 响应式：≤960px 单栏（播放器转横向卡片）；≤700px 移动端形态 ---------- */
+@media screen and (max-width: 960px) {
+  #proto-bar .phint { display: none; }
+  .shell { max-width: 784px; padding-top: calc(var(--proto-h) + 24px); }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .now {
+    position: static; border-radius: 24px; padding: 18px 20px 20px;
+    grid-template-columns: 132px minmax(0, 1fr);
+    grid-template-areas: "top top" "art meta" "prog prog" "ctrl ctrl";
+    column-gap: 20px; row-gap: 14px;
+  }
+  .disc { display: none; }
+  .art-stage { width: 132px; height: 132px; }
+  .art-stage .cover { width: 132px; height: 132px; border-radius: 18px; }
+  .art-stage .cover .ph { font-size: 50px; }
+  .art-stage .cover .ph svg { width: 46px; height: 46px; }
+  .cover-badge { left: 8px; top: 8px; height: 22px; padding: 0 8px 0 6px; font-size: 10.5px; }
+  .now-meta { align-self: center; }
+  .now-title { font-size: 20px; }
+}
+@media screen and (max-width: 700px) {
+  #proto-bar { gap: 8px; padding: 0 10px; font-size: 11px; }
+  #proto-bar .pmobile { display: inline; }
+  .shell { padding: calc(var(--proto-h) + 18px) 16px 0; }
+  .mast { margin-bottom: 16px; gap: 10px; }
+  .brand { gap: 10px; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+  .brand-mark svg { width: 18px; height: 18px; }
+  .brand-name { font-size: 15.5px; }
+  .brand-sub { display: none; }
+  .mast-link { height: 28px; padding: 0 10px; font-size: 11.5px; }
+
+  .layout { gap: 18px; }
+  .now {
+    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-areas: "top top" "art meta" "prog prog" "ctrl ctrl";
+    column-gap: 13px; row-gap: 11px; padding: 13px 14px 12px; border-radius: 20px;
+  }
+  .now-top { min-height: 18px; }
+  .now-label { font-size: 10px; letter-spacing: .12em; gap: 6px; }
+  .volume { display: none; }
+  .art-stage { width: 62px; height: 62px; }
+  .art-stage .cover { width: 62px; height: 62px; border-radius: 14px; }
+  .art-stage .cover .ph { font-size: 24px; }
+  .art-stage .cover .ph svg { width: 24px; height: 24px; }
+  .cover-badge { display: none; }
+  .now-title { font-size: 16px; }
+  .now-sub { font-size: 12px; margin-top: 3px; gap: 5px; }
+  .progress .times { font-size: 10.5px; margin-top: 5px; }
+  .controls { gap: 2px; }
+  .controls .ctl-extra { display: none; }
+  .play-btn { width: 46px; height: 46px; margin: 0 12px; }
+  .play-btn svg { width: 20px; height: 20px; }
+  .icon-btn { width: 38px; height: 38px; }
+
+  .tabs-wrap { margin: 0 -16px 2px; padding: 0 16px; border-radius: 0; }
+  /* 窄屏下 Tab 横向滚动：右侧渐隐提示还有内容 */
+  .tabs-wrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 30px; pointer-events: none; background: linear-gradient(90deg, rgba(7, 8, 12, 0), rgba(7, 8, 12, .96)); }
+  .tabs-track { padding-right: 24px; }
+  .tab { height: 44px; padding: 0 10px; font-size: 13.5px; gap: 6px; }
+  .tab .cnt { min-width: 20px; padding: 0 6px; font-size: 10.5px; }
+
+  .sec-head { margin: 20px 2px 8px; }
+  .sec-head:first-child { margin-top: 12px; }
+  .sec-title { font-size: 16px; }
+  .track { gap: 11px; padding: 7px 8px; border-radius: 12px; }
+  .t-idx { display: none; }
+  .t-art { width: 44px; height: 44px; border-radius: 10px; }
+  .t-title { font-size: 14px; }
+  .t-dur { font-size: 11.5px; }
+
+  .col { border-radius: 16px; }
+  .col-head { gap: 11px; padding: 10px; }
+  .col-art { width: 50px; height: 50px; border-radius: 12px; }
+  .col-art .ph { font-size: 20px; }
+  .col-title { font-size: 14.5px; }
+  .col-sub { margin-top: 3px; font-size: 11.5px; gap: 6px; }
+  .col-side { gap: 6px; }
+  .col-count { font-size: 11px; }
+  .col-count b { font-size: 13.5px; }
+  .col-chev { width: 28px; height: 28px; }
+  .col.open .col-body { padding: 6px 8px 8px; }
+  .eps { padding-left: 10px; }
+  .ep { height: 40px; font-size: 13px; padding: 0 6px 0 4px; gap: 8px; }
+  .ep-more { height: 40px; font-size: 12.5px; }
+
+  .site-foot { margin-top: 44px; padding: 20px 0 28px; }
+  .foot-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .foot-meta { flex-direction: column; gap: 4px; margin-top: 10px; }
+  .foot-stats { flex-direction: column; gap: 2px; }
+  .foot-stats span + span::before { content: none; }
+  #toTop { right: 14px; bottom: 16px; width: 38px; height: 38px; }
+}
+
+/* ---------- 14. 降低动态效果偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+<!-- 背景层：墨色底 + 环境光（glow-a 色相跟随当前封面）+ 颗粒 -->
+<div id="bg" aria-hidden="true">
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <div class="glow glow-c"></div>
+  <div class="grain"></div>
+</div>
+
+<!-- 原型说明条：非功能稿区域 -->
+<div id="proto-bar" role="note">
+  <span class="ptag">原型</span>
+  <b>方案 A · 首页视觉重构稿 v2</b>
+  <span class="phint">仅供决策，非最终视觉 ｜ 可交互：点 Tab 过滤 · 点单曲/剧集播放 · 点合集展开或收起 · 窗口缩至 700px 以下预览移动端形态</span>
+  <span class="pmobile">仅供决策 · 移动端形态（≤700px）</span>
+</div>
+
+<div class="shell">
+  <!-- 顶部品牌区 -->
+  <header class="mast">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="9.5" width="2.6" height="5" rx="1.3"/><rect x="6.6" y="5.5" width="2.6" height="13" rx="1.3"/><rect x="11.2" y="2.5" width="2.6" height="19" rx="1.3"/><rect x="15.8" y="6.5" width="2.6" height="11" rx="1.3"/><rect x="20.4" y="10" width="2.2" height="4" rx="1.1"/></svg>
+      </span>
+      <div class="brand-text">
+        <h1 class="brand-name">woodwhales-music</h1>
+        <p class="brand-sub">音乐 · 有声小说 · 电影音频，一个安静的播放角</p>
+      </div>
+    </div>
+    <a class="mast-link" href="https://github.com/woodwhales/woodwhales-music" target="_blank" rel="noopener">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      <span>GitHub</span>
+    </a>
+  </header>
+
+  <main class="layout">
+    <!-- 左栏：Now Playing 播放器（桌面端吸顶常驻） -->
+    <aside class="now idle" id="now" aria-label="播放器">
+      <div class="now-top">
+        <div class="now-label">
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="nowLabel">尚未播放</span>
+        </div>
+        <div class="volume">
+          <button class="icon-btn" id="btnMute" type="button" title="静音" aria-label="静音"></button>
+          <div class="vol-slider" id="volSlider" role="slider" aria-label="音量" aria-valuemin="0" aria-valuemax="100">
+            <div class="slider"><div class="fill" id="volFill" style="width:50%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="art-stage">
+        <div class="disc" aria-hidden="true"></div>
+        <div class="cover art" id="pCover">
+          <span class="ph">
+            <svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+          </span>
+        </div>
+        <span class="cover-badge" id="coverBadge" hidden></span>
+      </div>
+
+      <div class="now-meta">
+        <div class="now-title" id="pTitle">woodwhales-music</div>
+        <div class="now-sub">
+          <span class="artist" id="pArtist">从列表里挑一首，开始今天的播放</span>
+          <span class="sep" id="subSep" hidden>·</span>
+          <span class="album" id="pAlbum"></span>
+        </div>
+      </div>
+
+      <div class="progress">
+        <div class="slider" id="progSlider" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100">
+          <div class="fill" id="progFill"></div>
+        </div>
+        <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+      </div>
+
+      <div class="controls">
+        <button class="icon-btn ctl-extra" id="btnShuffle" type="button" title="随机播放" aria-label="随机播放"></button>
+        <button class="icon-btn" id="btnPrev" type="button" title="上一首" aria-label="上一首"></button>
+        <button class="play-btn" id="btnPlay" type="button" title="播放 / 暂停" aria-label="播放或暂停"></button>
+        <button class="icon-btn" id="btnNext" type="button" title="下一首" aria-label="下一首"></button>
+        <button class="icon-btn ctl-extra" id="btnRepeat" type="button" title="顺序播放" aria-label="循环模式"></button>
+      </div>
+    </aside>
+
+    <!-- 右栏：内容类型 Tab + 双形态列表 -->
+    <section class="feed" aria-label="内容列表">
+      <div class="tabs-wrap">
+        <div class="tabs-track" id="tabsTrack" aria-label="内容类型"></div>
+      </div>
+      <div id="list"></div>
+    </section>
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="site-foot">
+    <div class="foot-row">
+      <div class="foot-brand">
+        <span class="mini-mark" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="9.5" width="2.6" height="5" rx="1.3"/><rect x="6.6" y="5.5" width="2.6" height="13" rx="1.3"/><rect x="11.2" y="2.5" width="2.6" height="19" rx="1.3"/><rect x="15.8" y="6.5" width="2.6" height="11" rx="1.3"/><rect x="20.4" y="10" width="2.2" height="4" rx="1.1"/></svg>
+        </span>
+        <span>woodwhales-music</span>
+        <small>轻量级开源音乐播放器</small>
+      </div>
+      <nav class="foot-links" aria-label="友情链接">
+        <a href="https://woodwhales.cn" target="_blank" rel="noopener">woodwhales.cn</a>
+        <a href="https://github.com/woodwhales/woodwhales-music" target="_blank" rel="noopener">GitHub</a>
+        <a href="javascript:void(0)">友链占位</a>
+      </nav>
+    </div>
+    <div class="foot-meta">
+      <div class="foot-stats">
+        <span>访问人次 12,806</span>
+        <span>点击人次 45,233</span>
+        <span>powered by woodwhales-music v3.7.5</span>
+      </div>
+      <span class="foot-copy">© <span id="dateContainer">2026</span> woodwhales.cn</span>
+    </div>
+  </footer>
+</div>
+
+<button id="toTop" type="button" title="回到顶部" aria-label="回到顶部">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+</button>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 演示数据（沿用方案 A） ================= */
+  var TYPE = {
+    music:     { name: '音乐',     cls: 'tc-music',     ic: 'music' },
+    audiobook: { name: '有声小说', cls: 'tc-audiobook', ic: 'headphones' },
+    movie:     { name: '电影音频', cls: 'tc-movie',     ic: 'film' }
+  };
+  var TABS = [
+    { id: 'all',       label: '全部',     ic: 'grid' },
+    { id: 'music',     label: '音乐',     ic: 'music' },
+    { id: 'audiobook', label: '有声小说', ic: 'headphones' },
+    { id: 'movie',     label: '电影音频', ic: 'film' }
+  ];
+  var MUSICS = [
+    { uid: 'm0', title: '晴天',     artist: '周杰伦', album: '叶惠美',       hue: 205, dur: 269 },
+    { uid: 'm1', title: '稻香',     artist: '周杰伦', album: '魔杰座',       hue: 150, dur: 223 },
+    { uid: 'm2', title: '夜曲',     artist: '周杰伦', album: '十一月的萧邦', hue: 265, dur: 226 },
+    { uid: 'm3', title: '海阔天空', artist: 'Beyond', album: '乐与怒',       hue: 12,  dur: 326 },
+    { uid: 'm4', title: '光辉岁月', artist: 'Beyond', album: '命运派对',     hue: 42,  dur: 299 },
+    { uid: 'm5', title: '成都',     artist: '赵雷',   album: '无法长大',     hue: 180, dur: 328 },
+    { uid: 'm6', title: '理想',     artist: '赵雷',   album: '吉姆餐厅',     hue: 330, dur: 317 },
+    { uid: 'm7', title: '平凡之路', artist: '朴树',   album: '猎户星座',     hue: 95,  dur: 302 }
+  ];
+  var COLLECTIONS = [
+    { id: 'c0', type: 'audiobook', title: '《三体》广播剧',           sub: '刘慈欣 · 广播剧', episodes: 36, unit: '集', hue: 222, seed: 3,  dmin: 1320, dspan: 600 },
+    { id: 'c1', type: 'audiobook', title: '《活着》有声书',           sub: '余华 · 有声书',   episodes: 24, unit: '集', hue: 28,  seed: 7,  dmin: 1080, dspan: 540 },
+    { id: 'c2', type: 'movie',     title: '《肖申克的救赎》电影音频', sub: '剧情 · 原声对白', episodes: 12, unit: '段', hue: 350, seed: 11, dmin: 180,  dspan: 300 },
+    { id: 'c3', type: 'movie',     title: '《星际穿越》电影音频',     sub: '科幻 · 原声对白', episodes: 12, unit: '段', hue: 252, seed: 5,  dmin: 210,  dspan: 330 }
+  ];
+
+  /* ================= 状态 ================= */
+  var state = {
+    tab: 'all',            // 当前频道
+    playingUid: null,      // 当前播放条目 uid
+    playing: null,         // 当前播放的展示信息
+    isPlaying: false,
+    progress: 0,
+    duration: 0,
+    repeat: 0,             // 0 顺序 / 1 单曲 / 2 列表
+    shuffle: false,
+    muted: false,
+    volume: 0.5,
+    expanded: {}           // 合集展开状态：{ id: 'open' | 'all' }
+  };
+
+  /* ================= 工具 ================= */
+  function $(id) { return document.getElementById(id); }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + pad2(sec % 60); }
+  function firstChar(s) { return s.replace(/[《》]/g, '').charAt(0); }
+  function epName(i, unit) { return '第 ' + pad2(i + 1) + ' ' + unit; }
+  function epDur(c, i) { return c.dmin + ((i * 137 + c.seed * 71) % c.dspan); }
+
+  /* ================= 内联 SVG 图标 ================= */
+  var P = {
+    grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+    music: '<path d="M9 17.5V5.2l10.5-1.9v12.2"/><circle cx="6.2" cy="17.6" r="2.8"/><circle cx="16.7" cy="15.6" r="2.8"/>',
+    headphones: '<path d="M4 14.5v-2.5a8 8 0 0 1 16 0v2.5"/><rect x="3" y="14" width="4.6" height="6.6" rx="2.2"/><rect x="16.4" y="14" width="4.6" height="6.6" rx="2.2"/>',
+    film: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7.6 4v16M16.4 4v16M3 9.2h4.6M3 14.8h4.6M16.4 9.2H21M16.4 14.8H21"/>',
+    layers: '<polygon points="12 2.5 2.5 7.2 12 12 21.5 7.2 12 2.5"/><polyline points="2.5 17 12 21.8 21.5 17"/><polyline points="2.5 12.1 12 17 21.5 12.1"/>',
+    shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+    repeat: '<polyline points="17 1.5 21 5.5 17 9.5"/><path d="M3 11.5v-2a4 4 0 0 1 4-4h14"/><polyline points="7 22.5 3 18.5 7 14.5"/><path d="M21 12.5v2a4 4 0 0 1-4 4H3"/>',
+    repeat1: '<polyline points="17 1.5 21 5.5 17 9.5"/><path d="M3 11.5v-2a4 4 0 0 1 4-4h14"/><polyline points="7 22.5 3 18.5 7 14.5"/><path d="M21 12.5v2a4 4 0 0 1-4 4H3"/><path d="M11.2 10.6l1.5-.9V15" stroke-width="1.8"/>',
+    prev: '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+    next: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+    vol: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9.4 9.4 0 0 1 0 13.2"/>',
+    volX: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9.5" x2="16.5" y2="15"/><line x1="16.5" y1="9.5" x2="22" y2="15"/>',
+    chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+    chevronUp: '<polyline points="6 15 12 9 18 15"/>'
+  };
+  var F = {
+    play: '<path d="M8 5.1v13.8a1 1 0 0 0 1.52.85l11.2-6.9a1 1 0 0 0 0-1.7l-11.2-6.9A1 1 0 0 0 8 5.1z"/>',
+    pause: '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/>'
+  };
+  function ic(name, size) {
+    return '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[name] || '') + '</svg>';
+  }
+  function fic(name, size) {
+    return '<svg class="ic-' + name + '" width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (F[name] || '') + '</svg>';
+  }
+  function eqHtml() { return '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>'; }
+
+  /* ================= 频道 Tab ================= */
+  function tabCount(id) {
+    if (id === 'all') return MUSICS.length + COLLECTIONS.length;
+    if (id === 'music') return MUSICS.length;
+    return COLLECTIONS.filter(function (c) { return c.type === id; }).length;
+  }
+  function renderTabs() {
+    var html = TABS.map(function (t) {
+      var active = state.tab === t.id;
+      return '<button class="tab' + (active ? ' active' : '') + '" type="button" aria-pressed="' + active +
+        '" data-tab="' + t.id + '">' + ic(t.ic, 16) +
+        '<span>' + t.label + '</span><span class="cnt">' + tabCount(t.id) + '</span></button>';
+    }).join('');
+    html += '<span class="tab-ink" id="tabInk"></span>';
+    $('tabsTrack').innerHTML = html;
+    requestAnimationFrame(function () { moveInk(false); ensureTabVisible(); });
+  }
+  /* 仅更新激活态（不重建 DOM，让指示条滑动过渡生效） */
+  function updateTabs() {
+    var btns = $('tabsTrack').querySelectorAll('.tab');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-tab') === state.tab;
+      btns[i].classList.toggle('active', on);
+      btns[i].setAttribute('aria-pressed', on);
+    }
+    requestAnimationFrame(function () { moveInk(true); ensureTabVisible(); });
+  }
+  /* 窄屏 Tab 横向滚动时，保证激活项可见 */
+  function ensureTabVisible() {
+    var track = $('tabsTrack');
+    var active = track.querySelector('.tab.active');
+    if (!active) return;
+    var l = active.offsetLeft, r = l + active.offsetWidth;
+    if (l < track.scrollLeft) track.scrollLeft = Math.max(0, l - 8);
+    else if (r > track.scrollLeft + track.clientWidth) track.scrollLeft = r - track.clientWidth + 8;
+  }
+  function moveInk(animate) {
+    var track = $('tabsTrack');
+    var active = track.querySelector('.tab.active');
+    var ink = track.querySelector('.tab-ink');
+    if (!active || !ink) return;
+    if (!animate) ink.style.transition = 'none';
+    ink.style.left = active.offsetLeft + 'px';
+    ink.style.width = active.offsetWidth + 'px';
+    if (!animate) {
+      void ink.offsetWidth;
+      ink.style.transition = '';
+    }
+  }
+
+  /* ================= 列表渲染 ================= */
+  function trackHtml(m, i) {
+    var playing = state.playingUid === m.uid;
+    return '<div class="track' + (playing ? ' playing' : '') + '" data-uid="' + m.uid + '" role="button" tabindex="0" aria-label="播放 ' + m.title + ' - ' + m.artist + '">' +
+      '<span class="t-idx">' +
+        '<span class="num">' + pad2(i + 1) + '</span>' +
+        '<span class="t-play">' + fic('play', 13) + '</span>' +
+        eqHtml() +
+      '</span>' +
+      '<span class="t-art art" style="--h:' + m.hue + 'deg"><span class="ph">' + firstChar(m.title) + '</span></span>' +
+      '<div class="t-main">' +
+        '<div class="t-title">' + m.title + '</div>' +
+        '<div class="t-sub">' + m.artist + ' · ' + m.album + '</div>' +
+      '</div>' +
+      '<span class="t-dur">' + fmt(m.dur) + '</span>' +
+    '</div>';
+  }
+
+  function colHtml(c) {
+    var open = state.expanded[c.id];
+    var showAll = open === 'all';
+    var showN = Math.min(showAll ? c.episodes : 5, c.episodes);
+    var tp = TYPE[c.type];
+    var eps = '';
+    for (var i = 0; i < showN; i++) {
+      var uid = c.id + '-e' + i;
+      eps += '<div class="ep' + (state.playingUid === uid ? ' playing' : '') + '" data-uid="' + uid + '" role="button" tabindex="0" aria-label="播放 ' + c.title + ' ' + epName(i, c.unit) + '">' +
+        '<span class="ep-ic">' +
+          '<span class="ep-play">' + fic('play', 11) + '</span>' +
+          eqHtml() +
+        '</span>' +
+        '<span class="ep-name">' + epName(i, c.unit) + '</span>' +
+        '<span class="ep-dur">' + fmt(epDur(c, i)) + '</span>' +
+      '</div>';
+    }
+    if (c.episodes > 5) {
+      eps += showAll
+        ? '<button class="ep-more" type="button" data-collapse="' + c.id + '">' + ic('chevronUp', 14) + '<span>收起，仅看前 5 ' + c.unit + '</span></button>'
+        : '<button class="ep-more" type="button" data-expand="' + c.id + '">' + ic('chevronDown', 14) + '<span>展开全部 · 共 ' + c.episodes + ' ' + c.unit + '</span></button>';
+    }
+    return '<article class="col' + (open ? ' open' : '') + '">' +
+      '<div class="col-head" role="button" tabindex="0" data-coll="' + c.id + '" aria-expanded="' + !!open + '">' +
+        '<span class="col-art art" style="--h:' + c.hue + 'deg"><span class="ph">' + firstChar(c.title) + '</span></span>' +
+        '<div class="col-info">' +
+          '<div class="col-title">' + c.title + '</div>' +
+          '<div class="col-sub"><span class="type-chip ' + tp.cls + '">' + ic(tp.ic, 12) + tp.name + '</span><span class="sub-text">' + c.sub + '</span></div>' +
+        '</div>' +
+        '<div class="col-side">' +
+          '<span class="col-count"><b>' + c.episodes + '</b> ' + c.unit + '</span>' +
+          '<span class="col-chev">' + ic('chevronDown', 16) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="col-body"><div class="eps">' + eps + '</div></div>' +
+    '</article>';
+  }
+
+  function renderList() {
+    var html = '';
+    var showMusic = state.tab === 'all' || state.tab === 'music';
+    var cols = COLLECTIONS.filter(function (c) { return state.tab === 'all' || c.type === state.tab; });
+
+    if (showMusic && MUSICS.length) {
+      html += '<div class="sec-head">' +
+        '<span class="sec-ic tc-music">' + ic('music', 15) + '</span>' +
+        '<h2 class="sec-title">单曲</h2><span class="sec-count">' + MUSICS.length + ' 首</span>' +
+      '</div>';
+      html += '<div class="tracks">' + MUSICS.map(trackHtml).join('') + '</div>';
+    }
+    if (cols.length) {
+      var isAll = state.tab === 'all';
+      var tp = isAll ? null : TYPE[state.tab];
+      html += '<div class="sec-head">' +
+        '<span class="sec-ic' + (tp ? ' ' + tp.cls : '') + '">' + ic(isAll ? 'layers' : tp.ic, 15) + '</span>' +
+        '<h2 class="sec-title">' + (isAll ? '合集' : tp.name) + '</h2>' +
+        '<span class="sec-count">' + cols.length + ' 部</span>' +
+      '</div>';
+      html += '<div class="cols">' + cols.map(colHtml).join('') + '</div>';
+    }
+    if (!html) html = '<div class="empty">' + ic('headphones', 26) + '<p>该频道暂无内容</p></div>';
+    $('list').innerHTML = html;
+  }
+
+  /* ================= 播放序列与曲目查找 ================= */
+  function musicTrack(m) {
+    return { uid: m.uid, type: 'music', title: m.title, artist: m.artist, album: m.album, dur: m.dur, hue: m.hue, glyph: firstChar(m.title) };
+  }
+  function epTrack(c, i) {
+    return { uid: c.id + '-e' + i, type: c.type, title: epName(i, c.unit), artist: c.title, album: TYPE[c.type].name, dur: epDur(c, i), hue: c.hue, glyph: firstChar(c.title) };
+  }
+  /* 当前 Tab 视野内的播放序列（上一首/下一首在此序列内循环） */
+  function visibleTracks() {
+    var arr = [];
+    if (state.tab === 'all' || state.tab === 'music') {
+      MUSICS.forEach(function (m) { arr.push(musicTrack(m)); });
+    }
+    COLLECTIONS.forEach(function (c) {
+      if (state.tab === 'all' || c.type === state.tab) {
+        for (var i = 0; i < c.episodes; i++) arr.push(epTrack(c, i));
+      }
+    });
+    return arr;
+  }
+  function findTrack(uid) {
+    if (uid.indexOf('-e') > -1) {
+      var parts = uid.split('-e');
+      var c = COLLECTIONS.filter(function (x) { return x.id === parts[0]; })[0];
+      return c ? epTrack(c, parseInt(parts[1], 10)) : null;
+    }
+    var m = MUSICS.filter(function (x) { return x.uid === uid; })[0];
+    return m ? musicTrack(m) : null;
+  }
+
+  /* ================= 播放器 ================= */
+  function updatePlayState() {
+    $('btnPlay').innerHTML = state.isPlaying ? fic('pause', 22) : fic('play', 22);
+    document.body.classList.toggle('is-playing', !!(state.isPlaying && state.playing));
+    $('now').classList.toggle('idle', !state.playing);
+    $('now').classList.toggle('paused', !!(state.playing && !state.isPlaying));
+    $('nowLabel').textContent = !state.playing ? '尚未播放' : (state.isPlaying ? '正在播放' : '已暂停');
+  }
+  function updateProgress() {
+    var ratio = state.duration ? Math.min(100, state.progress / state.duration * 100) : 0;
+    $('progFill').style.width = ratio + '%';
+    $('tCur').textContent = fmt(state.progress);
+    $('tDur').textContent = state.duration ? fmt(state.duration) : '0:00';
+  }
+  function setPlaying(track) {
+    state.playing = track;
+    state.playingUid = track.uid;
+    state.progress = 0;
+    state.duration = track.dur;
+    state.isPlaying = true;
+
+    /* 封面主色相驱动：封面 / 黑胶标签 / 卡片投影 / 背景环境光 一起变化 */
+    document.documentElement.style.setProperty('--h', track.hue + 'deg');
+
+    var cover = $('pCover');
+    cover.innerHTML = '<span class="ph">' + (track.glyph || firstChar(track.title)) + '</span>';
+    cover.classList.remove('pop');
+    void cover.offsetWidth;
+    cover.classList.add('pop');
+
+    $('pTitle').textContent = track.title;
+    $('pArtist').textContent = track.artist;
+    $('pAlbum').textContent = track.album || '';
+    $('subSep').hidden = !track.album;
+
+    var tp = TYPE[track.type];
+    var badge = $('coverBadge');
+    badge.className = 'cover-badge ' + tp.cls;
+    badge.innerHTML = ic(tp.ic, 12) + '<span>' + tp.name + '</span>';
+    badge.hidden = false;
+
+    updatePlayState();
+    updateProgress();
+    renderList();
+  }
+  function togglePlay() {
+    if (!state.playing) {                       // 尚未选择内容：默认播放当前 Tab 序列第一条
+      var t = visibleTracks()[0];
+      if (t) setPlaying(t);
+      return;
+    }
+    state.isPlaying = !state.isPlaying;
+    updatePlayState();
+  }
+  function stepTrack(dir) {
+    var arr = visibleTracks();
+    if (!arr.length) return;
+    var idx = -1;
+    for (var i = 0; i < arr.length; i++) if (arr[i].uid === state.playingUid) { idx = i; break; }
+    var nextIdx;
+    if (state.shuffle) {
+      if (arr.length === 1) nextIdx = 0;
+      else { do { nextIdx = Math.floor(Math.random() * arr.length); } while (nextIdx === idx); }
+    } else if (idx < 0) {
+      nextIdx = dir > 0 ? 0 : arr.length - 1;
+    } else {
+      nextIdx = (idx + dir + arr.length) % arr.length;
+    }
+    setPlaying(arr[nextIdx]);
+  }
+  function playUid(uid) {
+    if (state.playingUid === uid) { togglePlay(); return; }   // 再点正在播的条目 = 播放/暂停
+    var t = findTrack(uid);
+    if (t) setPlaying(t);
+  }
+
+  /* 音量 */
+  function updateVolume() {
+    var v = state.muted ? 0 : state.volume;
+    $('volFill').style.width = (v * 100) + '%';
+    $('volSlider').setAttribute('aria-valuenow', Math.round(v * 100));
+    $('btnMute').innerHTML = ic(state.muted || state.volume === 0 ? 'volX' : 'vol', 18);
+  }
+
+  /* ================= 事件绑定 ================= */
+  $('tabsTrack').addEventListener('click', function (e) {
+    var btn = e.target.closest('.tab');
+    if (!btn) return;
+    var id = btn.getAttribute('data-tab');
+    if (id === state.tab) return;
+    state.tab = id;
+    updateTabs();
+    renderList();
+  });
+
+  $('list').addEventListener('click', function (e) {
+    var expandBtn = e.target.closest('[data-expand]');
+    if (expandBtn) { state.expanded[expandBtn.getAttribute('data-expand')] = 'all'; renderList(); return; }
+    var collapseBtn = e.target.closest('[data-collapse]');
+    if (collapseBtn) {
+      var cid = collapseBtn.getAttribute('data-collapse');
+      state.expanded[cid] = 'open';
+      renderList();
+      var head = $('list').querySelector('[data-coll="' + cid + '"]');
+      if (head && head.getBoundingClientRect().top < 110) {
+        window.scrollTo({ top: window.scrollY + head.getBoundingClientRect().top - 110, behavior: 'smooth' });
+      }
+      return;
+    }
+    var colHead = e.target.closest('[data-coll]');
+    if (colHead) {
+      var id = colHead.getAttribute('data-coll');
+      state.expanded[id] = state.expanded[id] ? null : 'open';
+      renderList();
+      return;
+    }
+    var row = e.target.closest('[data-uid]');
+    if (!row) return;
+    playUid(row.getAttribute('data-uid'));
+  });
+
+  /* 键盘：列表内可交互行支持 Enter / 空格触发 */
+  $('list').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var t = e.target.closest('[data-uid], [data-coll], [data-expand], [data-collapse]');
+    if (!t) return;
+    e.preventDefault();
+    t.click();
+  });
+
+  $('btnPlay').addEventListener('click', togglePlay);
+  $('btnPrev').addEventListener('click', function () { stepTrack(-1); });
+  $('btnNext').addEventListener('click', function () { stepTrack(1); });
+  $('btnMute').addEventListener('click', function () {
+    state.muted = !state.muted;
+    if (!state.muted && state.volume === 0) state.volume = 0.5;
+    updateVolume();
+  });
+  $('volSlider').addEventListener('click', function (e) {
+    var r = this.getBoundingClientRect();
+    state.volume = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    if (state.volume > 0) state.muted = false;
+    updateVolume();
+  });
+  $('progSlider').addEventListener('click', function (e) {
+    if (!state.playing) return;
+    var r = this.getBoundingClientRect();
+    var ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    state.progress = Math.round(ratio * state.duration);
+    updateProgress();
+  });
+  $('btnRepeat').addEventListener('click', function () {
+    state.repeat = (state.repeat + 1) % 3;
+    var names = ['顺序播放', '单曲循环', '列表循环'];
+    this.innerHTML = ic(state.repeat === 1 ? 'repeat1' : 'repeat', 20);
+    this.classList.toggle('on', state.repeat !== 0);
+    this.title = names[state.repeat];
+    this.setAttribute('aria-label', names[state.repeat]);
+  });
+  $('btnShuffle').addEventListener('click', function () {
+    state.shuffle = !state.shuffle;
+    this.classList.toggle('on', state.shuffle);
+    this.title = state.shuffle ? '随机播放：开' : '随机播放：关';
+    this.setAttribute('aria-label', this.title);
+  });
+
+  /* 播放进度模拟（演示用，不产生真实声音） */
+  setInterval(function () {
+    if (!state.isPlaying || !state.playing) return;
+    state.progress++;
+    if (state.progress >= state.duration) {
+      if (state.repeat === 1) { state.progress = 0; }
+      else { stepTrack(1); return; }
+    }
+    updateProgress();
+  }, 1000);
+
+  /* 回到顶部 */
+  window.addEventListener('scroll', function () {
+    $('toTop').classList.toggle('show', window.scrollY > 320);
+  }, { passive: true });
+  $('toTop').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  window.addEventListener('resize', function () { moveInk(false); ensureTabVisible(); });
+
+  /* ================= 初始化 ================= */
+  $('btnShuffle').innerHTML = ic('shuffle', 20);
+  $('btnPrev').innerHTML = ic('prev', 22);
+  $('btnNext').innerHTML = ic('next', 22);
+  $('btnRepeat').innerHTML = ic('repeat', 20);
+  $('dateContainer').textContent = new Date().getFullYear();
+  updateVolume();
+  updatePlayState();
+  updateProgress();
+  renderTabs();
+  renderList();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>woodwhales-music · 方案 A 首页原型（频道 Tab 切换式）</title>
+<style>
+  /* ===== 基础（还原现有 style.css 气质） ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    font: 14px "Helvetica Neue", Helvetica, Arial, "Lucida Grande", "Microsoft YaHei", sans-serif;
+    background: #333; color: #fff; height: 100%; overflow: auto;
+    -ms-overflow-style: none;
+  }
+  body::-webkit-scrollbar { display: none; }
+  a { outline: none; text-decoration: none; }
+  .left { float: left; } .right { float: right; }
+
+  /* 背景层（还原 #6c6c6c 灰底，可被后台背景图覆盖） */
+  #background {
+    background: linear-gradient(160deg, #757575 0%, #6c6c6c 45%, #565656 100%);
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+    user-select: none;
+  }
+
+  /* ===== 原型说明条（非功能稿区域） ===== */
+  #proto-bar {
+    position: fixed; top: 0; left: 0; width: 100%; z-index: 2000;
+    background: rgba(37, 143, 184, 0.92); color: #fff;
+    font-size: 12px; line-height: 1.5; text-align: center;
+    padding: 6px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  }
+  #proto-bar b { font-weight: bold; }
+  #proto-bar .hint { opacity: .85; }
+  #proto-bar .mobile-badge { display: none; font-weight: bold; }
+
+  /* ===== 内容区 ===== */
+  #content { min-height: 100vh; padding-top: 34px; padding-bottom: 130px; }
+
+  /* ===== 播放器（还原 #player 结构与尺寸） ===== */
+  #player {
+    width: 500px; height: 130px; padding: 25px;
+    margin: 45px auto 20px; position: relative;
+  }
+  #player .cover {
+    background: rgba(0, 0, 0, 0.5); border: 1px solid #333;
+    position: absolute; top: 25px; left: 25px; overflow: hidden;
+    border-radius: 10px; box-shadow: 0 2px 10px black;
+    width: 130px; height: 130px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #player .cover .ph {
+    font-size: 44px; font-weight: bold; color: rgba(255,255,255,.92);
+    text-shadow: 0 2px 6px rgba(0,0,0,.35);
+  }
+  #player .ctrl { margin-left: 155px; text-shadow: 0 1px 2px #000; line-height: 16px; }
+  #player .ctrl .tag strong, #player .ctrl .tag span { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  #player .ctrl .tag span { font-size: 12px; margin-top: 5px; color: #ccc; }
+  #player .ctrl .icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    opacity: 0.6; cursor: pointer; width: 24px; height: 24px;
+    transition: 0.3s; user-select: none;
+  }
+  #player .ctrl .icon:hover, #player .ctrl .icon.enable { opacity: 1; }
+  #player .ctrl .icon:active { opacity: 0.3; }
+  #player .ctrl .control { margin-top: 10px; height: 25px; }
+  #player .ctrl .progress { margin-top: 10px; }
+  #player .ctrl .progress::after { content: ""; display: block; clear: both; }
+  #player .ctrl .progress .timer { font-size: 12px; color: #ccc; margin-top: 8px; }
+  #player .ctrl .progress .right .icon { width: 20px; height: 20px; margin-left: 6px; }
+  #player .ctrl .control .volume .slider { margin-top: 10px; margin-left: 10px; width: 100px; }
+
+  /* ===== 滑条（还原 .slider 体系） ===== */
+  .slider {
+    background: rgba(0, 0, 0, 0.3); height: 5px; position: relative; cursor: pointer;
+    border-radius: 5px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) inset;
+  }
+  .slider .loaded, .slider .pace {
+    position: absolute; height: 100%; opacity: 0.7; border-radius: 5px;
+  }
+  .slider .loaded { background: rgba(255, 255, 255, 0.1); }
+  .slider .pace { background: #258fb8; width: 0; }
+
+  /* ===== 内容类型 Tab（方案 A 新增区） ===== */
+  #tabs {
+    width: 500px; padding: 0 25px; margin: 0 auto 16px;
+    display: flex; gap: 8px; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  #tabs::-webkit-scrollbar { display: none; }
+  #tabs .tab {
+    flex: 0 0 auto; border: 1px solid rgba(0,0,0,.35); cursor: pointer;
+    background: rgba(0, 0, 0, 0.35); color: #aaa;
+    font-size: 12px; line-height: 1; padding: 7px 14px; border-radius: 999px;
+    transition: 0.3s; user-select: none; white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  }
+  #tabs .tab:hover { color: #fff; }
+  #tabs .tab.active { background: #258fb8; border-color: #258fb8; color: #fff; font-weight: bold; }
+
+  /* ===== 列表区（还原 #playlist 卡片） ===== */
+  #list {
+    background: rgba(0, 0, 0, 0.5); width: 500px; padding: 10px 15px;
+    margin: 0 auto 30px; list-style: none; position: relative;
+    border-radius: 5px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  }
+  #list .empty { color: #888; font-size: 12px; text-align: center; padding: 16px 0; }
+
+  .sec-label {
+    font-size: 11px; color: #888; letter-spacing: 2px;
+    margin: 8px 0 4px; text-shadow: none;
+  }
+  .sec-label:first-child { margin-top: 2px; }
+
+  #list li {
+    color: #aaa; font-size: 12px; line-height: 2; padding-left: 25px;
+    cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+    transition: 0.3s; position: relative; list-style: none;
+  }
+  #list li:hover { color: #fff; }
+  #list li.playing { color: #fff; font-weight: bold; }
+  #list li.playing::before {
+    content: "♪"; position: absolute; left: 4px; top: 0;
+    color: #258fb8; font-weight: bold;
+  }
+  #list li.playing { animation: none; }
+
+  /* ===== 合集分组（方案 A 合集折叠形态） ===== */
+  .col-group { padding: 0; margin-top: 6px; border-top: 1px solid rgba(255,255,255,.07); }
+  .col-group:first-of-type { border-top: none; }
+  .col-head {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 4px 7px 2px !important; cursor: pointer; border-radius: 4px;
+  }
+  .col-head:hover { background: rgba(255,255,255,.05) !important; }
+  .col-cover {
+    flex: 0 0 auto; width: 30px; height: 30px; border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: bold; color: rgba(255,255,255,.92);
+    box-shadow: 0 1px 4px rgba(0,0,0,.5); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  }
+  .col-meta { flex: 1 1 auto; min-width: 0; }
+  .col-meta strong { display: block; font-size: 13px; color: #eee; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .col-meta .col-sub { display: block; font-size: 11px; color: #888; line-height: 1.5; }
+  .col-arrow { flex: 0 0 auto; color: #777; font-size: 11px; transition: transform .25s; }
+  .col-group.open .col-arrow { transform: rotate(90deg); color: #258fb8; }
+
+  .col-eps { display: none; padding: 0 0 4px; }
+  .col-group.open .col-eps { display: block; }
+  .col-eps li { padding-left: 45px; }
+  .col-eps li.ep-more {
+    color: #258fb8; text-align: center; padding-left: 0;
+    border: 1px dashed rgba(37,143,184,.5); border-radius: 4px;
+    margin: 4px 30px 2px 15px; line-height: 2.2;
+  }
+  .col-eps li.ep-more:hover { background: rgba(37,143,184,.12); }
+
+  /* ===== Footer（还原现状） ===== */
+  #footer {
+    position: fixed; bottom: 0; left: 0; width: 100%;
+    background-color: #333; color: #aaa;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 12px 0; box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.2);
+    z-index: 1000; gap: 4px; font-size: 12px;
+  }
+  #footer a { color: #aaa; } #footer a:hover { color: #fff; }
+  #footer .friendly a { margin-right: 10px; }
+  #footer .friendly a:last-child { margin-right: 0; }
+  #to-top {
+    position: absolute; height: 40px; width: 40px; right: 25px; top: -52px;
+    background-color: #191919; border-radius: 50%; color: #aaa;
+    box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.2); border: none; cursor: pointer;
+    font-size: 16px;
+  }
+  #to-top:hover { background-color: #5b5b5b; }
+
+  /* ===== 移动端适配（还原 700px 断点 + 原型必要优化） ===== */
+  @media screen and (max-width: 960px) {
+    #proto-bar .pc-hint { display: none; } /* 中等宽度下收起提示文字，防折行遮挡 */
+  }
+  @media screen and (max-width: 700px) {
+    #player, #list { width: 85%; }
+    #tabs { width: 85%; padding: 0; }
+    #player { height: auto; padding: 18px; }
+    #player .cover { position: static; width: 90px; height: 90px; }
+    #player .cover .ph { font-size: 30px; }
+    #player .ctrl { margin-left: 0; margin-top: 12px; }
+    #player .ctrl .control .volume { display: none; } /* 原版断点行为：隐藏音量 */
+    #content { padding-top: 46px; }
+    #proto-bar .mobile-badge { display: inline; }
+    #proto-bar .pc-hint { display: none; }
+  }
+  @media screen and (min-width: 700px) {
+    #player, #tabs { width: 500px; }
+    #list { width: 500px; }
+  }
+</style>
+</head>
+<body>
+<div id="background"></div>
+
+<!-- 原型说明条：非功能稿区域 -->
+<div id="proto-bar">
+  <b>方案 A 原型 · 仅供决策，非最终视觉</b>
+  <span class="hint pc-hint">｜可交互：点 Tab 切换内容类型 · 点条目/集开始播放 · 点合集分组展开 · 窗口缩窄至 700px 以下预览移动端形态</span>
+  <span class="mobile-badge">｜移动端形态（≤700px）</span>
+</div>
+
+<div id="content">
+  <!-- 播放器：结构还原现有 index.html #player -->
+  <div id="player">
+    <div class="cover" id="pCover"><span class="ph">♪</span></div>
+    <div class="ctrl">
+      <div class="tag">
+        <strong id="pTitle">woodwhales-music</strong>
+        <span class="artist" id="pArtist">点击下方任意条目开始播放</span>
+        <span class="album" id="pAlbum">方案 A 原型演示</span>
+      </div>
+      <div class="control">
+        <div class="left">
+          <div class="icon" id="btnRewind" title="上一首"></div>
+          <div class="icon" id="btnPlay" title="播放/暂停"></div>
+          <div class="icon" id="btnForward" title="下一首"></div>
+        </div>
+        <div class="volume right" id="volumeDiv">
+          <div class="icon" id="btnMute" title="静音"></div>
+          <div class="slider left" id="volSlider" style="margin-left:10px;"><div class="pace" style="width:50%"></div></div>
+        </div>
+      </div>
+      <div class="progress">
+        <div class="slider" id="progSlider"><div class="loaded" style="width:0"></div><div class="pace" id="progPace"></div></div>
+        <div class="timer left" id="pTimer">0:00</div>
+        <div class="right">
+          <div class="icon" id="btnRepeat" title="循环模式"></div>
+          <div class="icon" id="btnShuffle" title="随机"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 方案 A 新增：内容类型 Tab -->
+  <div id="tabs"></div>
+
+  <!-- 列表区：JS 数据驱动渲染 -->
+  <ul id="list"></ul>
+</div>
+
+<footer id="footer">
+  <div class="friendly" id="friendly"></div>
+  <div class="webSiteInfo">访问人次：12,806　点击人次：45,233</div>
+  <div class="webSiteInfo">powered by <a href="javascript:void(0)">woodwhales-music: 3.7.5</a></div>
+  <div>&copy; <span id="dateContainer"></span> <a href="javascript:void(0)">woodwhales.cn</a></div>
+  <button id="to-top" title="回到顶部">↑</button>
+</footer>
+
+<script>
+/* ================= 演示数据 ================= */
+var TYPE_NAME = { music: '音乐', audiobook: '有声小说', movie: '电影音频' };
+var TABS = [
+  { id: 'all',       label: '全部' },
+  { id: 'music',     label: '🎵 音乐' },
+  { id: 'audiobook', label: '📖 有声小说' },
+  { id: 'movie',     label: '🎬 电影音频' }
+];
+var MUSICS = [
+  { uid: 'm0', title: '晴天',     artist: '周杰伦', album: '叶惠美',       hue: 205 },
+  { uid: 'm1', title: '稻香',     artist: '周杰伦', album: '魔杰座',       hue: 150 },
+  { uid: 'm2', title: '夜曲',     artist: '周杰伦', album: '十一月的萧邦', hue: 265 },
+  { uid: 'm3', title: '海阔天空', artist: 'Beyond', album: '乐与怒',       hue: 12  },
+  { uid: 'm4', title: '光辉岁月', artist: 'Beyond', album: '命运派对',     hue: 42  },
+  { uid: 'm5', title: '成都',     artist: '赵雷',   album: '无法长大',     hue: 180 },
+  { uid: 'm6', title: '理想',     artist: '赵雷',   album: '吉姆餐厅',     hue: 330 },
+  { uid: 'm7', title: '平凡之路', artist: '朴树',   album: '猎户星座',     hue: 95  }
+];
+var COLLECTIONS = [
+  { id: 'c0', type: 'audiobook', title: '《三体》广播剧',           episodes: 36, unit: '集', hue: 220 },
+  { id: 'c1', type: 'audiobook', title: '《活着》有声书',           episodes: 24, unit: '集', hue: 28  },
+  { id: 'c2', type: 'movie',     title: '《肖申克的救赎》电影音频', episodes: 12, unit: '段', hue: 350 },
+  { id: 'c3', type: 'movie',     title: '《星际穿越》电影音频',     episodes: 12, unit: '段', hue: 252 }
+];
+
+/* ================= 状态 ================= */
+var state = {
+  tab: 'all',            // 当前 Tab
+  playingUid: null,      // 当前播放条目 uid
+  playing: null,         // 当前播放的展示信息 {title,artist,album,hue}
+  isPlaying: false,
+  progress: 0,
+  duration: 240,
+  repeat: 0,             // 0 顺序 / 1 单曲 / 2 列表
+  shuffle: false,
+  muted: false,
+  volume: 0.5,
+  expanded: {}           // 合集展开状态：{ id: 'open' | 'all' }
+};
+
+/* ================= 工具 ================= */
+function $(id) { return document.getElementById(id); }
+function pad2(n) { return String(n).padStart(2, '0'); }
+function fmt(sec) { return parseInt(sec / 60) + ':' + pad2(parseInt(sec % 60)); }
+function coverBg(hue) {
+  return 'linear-gradient(145deg, hsl(' + hue + ',42%,46%) 0%, hsl(' + hue + ',48%,30%) 100%)';
+}
+function epName(i, unit) { return '第 ' + pad2(i + 1) + ' ' + unit; }
+function firstChar(s) { return s.replace(/[《》]/g, '').charAt(0); }
+function randDur() { return 150 + Math.floor(Math.random() * 170); }
+
+/* 图标（内联 SVG，零外部依赖） */
+var ICONS = {
+  play:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>',
+  prev:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>',
+  next:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6v12z"/></svg>',
+  vol:   '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1-3.29-2.5-4.03v8.05c1.5-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
+  mute:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M16.5 12c0-1.77-1-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>',
+  rep0:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+  rep1:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="13" font-size="7" fill="#333" text-anchor="middle" font-weight="bold">1</text></svg>',
+  shuf:  '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>'
+};
+
+/* ================= 渲染：Tab ================= */
+function renderTabs() {
+  $('tabs').innerHTML = TABS.map(function (t) {
+    return '<button class="tab' + (state.tab === t.id ? ' active' : '') +
+      '" data-tab="' + t.id + '">' + t.label + '</button>';
+  }).join('');
+}
+
+/* ================= 渲染：列表 ================= */
+function musicLi(m) {
+  return '<li data-uid="' + m.uid + '" class="' + (state.playingUid === m.uid ? 'playing' : '') +
+    '" title="' + m.title + ' - ' + m.artist + '">' + m.title + ' - ' + m.artist + '</li>';
+}
+function colHtml(c) {
+  var open = state.expanded[c.id];
+  var eps = '';
+  var showN = open === 'all' ? c.episodes : 5;
+  for (var i = 0; i < Math.min(showN, c.episodes); i++) {
+    var uid = c.id + '-e' + i;
+    eps += '<li data-uid="' + uid + '" class="' + (state.playingUid === uid ? 'playing' : '') + '">' +
+      epName(i, c.unit) + '</li>';
+  }
+  if (c.episodes > 5 && open !== 'all') {
+    eps += '<li class="ep-more" data-expand="' + c.id + '">展开全部（共 ' + c.episodes + ' ' + c.unit + '）</li>';
+  } else if (open === 'all') {
+    eps += '<li class="ep-more" data-collapse="' + c.id + '">收起列表</li>';
+  }
+  return '<li class="col-group' + (open ? ' open' : '') + '">' +
+    '<div class="col-head" data-coll="' + c.id + '">' +
+      '<div class="col-cover" style="background:' + coverBg(c.hue) + '">' + firstChar(c.title) + '</div>' +
+      '<div class="col-meta"><strong>' + c.title + '</strong>' +
+        '<span class="col-sub">' + TYPE_NAME[c.type] + ' · 共 ' + c.episodes + ' ' + c.unit + '</span></div>' +
+      '<span class="col-arrow">▶</span>' +
+    '</div>' +
+    '<ul class="col-eps">' + eps + '</ul>' +
+  '</li>';
+}
+function renderList() {
+  var html = '';
+  var showMusic = state.tab === 'all' || state.tab === 'music';
+  var showColl  = state.tab === 'all' || state.tab !== 'music';
+  var cols = COLLECTIONS.filter(function (c) { return state.tab === 'all' || c.type === state.tab; });
+
+  if (showMusic) {
+    html += '<div class="sec-label">单曲 · ' + MUSICS.length + ' 首</div>';
+    html += MUSICS.map(musicLi).join('');
+  }
+  if (showColl && cols.length) {
+    html += '<div class="sec-label">' + (state.tab === 'all' ? '合集' : TYPE_NAME[state.tab]) +
+      ' · ' + cols.length + ' 部（默认收起，点分组展开）</div>';
+    html += cols.map(colHtml).join('');
+  }
+  if (!html) html = '<li class="empty">该频道暂无内容</li>';
+  $('list').innerHTML = html;
+}
+
+/* ================= 播放器 ================= */
+function setPlaying(track) {
+  state.playing = track;
+  state.playingUid = track.uid;
+  state.progress = 0;
+  state.duration = randDur();
+  state.isPlaying = true;
+  $('pCover').innerHTML = '<span class="ph">' + firstChar(track.title) + '</span>';
+  $('pCover').style.background = coverBg(track.hue);
+  $('pTitle').textContent = track.title;
+  $('pArtist').textContent = track.artist;
+  $('pAlbum').textContent = track.album;
+  updatePlayBtn(); updateProgress(); renderList();
+}
+function updatePlayBtn() { $('btnPlay').innerHTML = state.isPlaying ? ICONS.pause : ICONS.play; }
+function updateProgress() {
+  var ratio = Math.min(100, state.progress / state.duration * 100);
+  $('progPace').style.width = ratio + '%';
+  $('pTimer').textContent = fmt(state.progress) + ' / ' + fmt(state.duration);
+}
+function togglePlay() {
+  if (!state.playing) {                       // 未选择过内容：默认播当前 Tab 第一条
+    var t = visibleTracks()[0];
+    if (t) setPlaying(t);
+    return;
+  }
+  state.isPlaying = !state.isPlaying;
+  updatePlayBtn();
+}
+/* 当前 Tab 视野内的播放序列（供上一首/下一首循环切换） */
+function visibleTracks() {
+  var arr = [];
+  if (state.tab === 'all' || state.tab === 'music') {
+    MUSICS.forEach(function (m) { arr.push(m); });
+  }
+  COLLECTIONS.forEach(function (c) {
+    if (state.tab === 'all' || c.type === state.tab) {
+      for (var i = 0; i < c.episodes; i++) {
+        arr.push({ uid: c.id + '-e' + i, title: epName(i, c.unit), artist: c.title,
+                   album: TYPE_NAME[c.type], hue: c.hue });
+      }
+    }
+  });
+  return arr;
+}
+function stepTrack(dir) {
+  var arr = visibleTracks();
+  if (!arr.length) return;
+  var idx = 0;
+  for (var i = 0; i < arr.length; i++) if (arr[i].uid === state.playingUid) { idx = i; break; }
+  var next = state.shuffle
+    ? Math.floor(Math.random() * arr.length)
+    : (idx + dir + arr.length) % arr.length;
+  setPlaying(arr[next]);
+}
+
+/* ================= 事件绑定 ================= */
+$('tabs').addEventListener('click', function (e) {
+  var btn = e.target.closest('.tab');
+  if (!btn) return;
+  state.tab = btn.getAttribute('data-tab');
+  renderTabs(); renderList();
+});
+
+$('list').addEventListener('click', function (e) {
+  var expandBtn = e.target.closest('[data-expand]');
+  if (expandBtn) { state.expanded[expandBtn.getAttribute('data-expand')] = 'all'; renderList(); return; }
+  var collapseBtn = e.target.closest('[data-collapse]');
+  if (collapseBtn) { state.expanded[collapseBtn.getAttribute('data-collapse')] = 'open'; renderList(); return; }
+  var head = e.target.closest('[data-coll]');
+  if (head) {
+    var id = head.getAttribute('data-coll');
+    state.expanded[id] = state.expanded[id] ? null : 'open';
+    renderList(); return;
+  }
+  var li = e.target.closest('li[data-uid]');
+  if (!li) return;
+  var uid = li.getAttribute('data-uid');
+  if (uid.indexOf('-e') > -1) {              // 合集内的一集
+    var coll = COLLECTIONS.filter(function (c) { return uid.indexOf(c.id + '-e') === 0; })[0];
+    var ei = parseInt(uid.split('-e')[1], 10);
+    setPlaying({ uid: uid, title: epName(ei, coll.unit), artist: coll.title,
+                 album: TYPE_NAME[coll.type], hue: coll.hue });
+  } else {                                    // 单曲
+    setPlaying(MUSICS.filter(function (m) { return m.uid === uid; })[0]);
+  }
+});
+
+$('btnPlay').addEventListener('click', togglePlay);
+$('btnRewind').addEventListener('click', function () { stepTrack(-1); });
+$('btnForward').addEventListener('click', function () { stepTrack(1); });
+$('btnMute').addEventListener('click', function () {
+  state.muted = !state.muted;
+  $('btnMute').innerHTML = state.muted ? ICONS.mute : ICONS.vol;
+  $('volSlider').querySelector('.pace').style.width = state.muted ? '0' : (state.volume * 100 + '%');
+});
+$('btnRepeat').addEventListener('click', function () {
+  state.repeat = (state.repeat + 1) % 3;
+  $('btnRepeat').innerHTML = state.repeat === 1 ? ICONS.rep1 : ICONS.rep0;
+  $('btnRepeat').classList.toggle('enable', state.repeat !== 0);
+});
+$('btnShuffle').addEventListener('click', function () {
+  state.shuffle = !state.shuffle;
+  $('btnShuffle').classList.toggle('enable', state.shuffle);
+});
+
+/* 播放进度模拟（演示用，非真实音频） */
+setInterval(function () {
+  if (!state.isPlaying || !state.playing) return;
+  state.progress++;
+  if (state.progress >= state.duration) {
+    if (state.repeat === 1) { state.progress = 0; }
+    else { stepTrack(1); return; }
+  }
+  updateProgress();
+}, 1000);
+
+/* 返回顶部 */
+$('to-top').addEventListener('click', function () {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* ================= 初始化 ================= */
+$('btnPlay').innerHTML = ICONS.play;
+$('btnRewind').innerHTML = ICONS.prev;
+$('btnForward').innerHTML = ICONS.next;
+$('btnMute').innerHTML = ICONS.vol;
+$('btnRepeat').innerHTML = ICONS.rep0;
+$('btnShuffle').innerHTML = ICONS.shuf;
+$('friendly').innerHTML =
+  '<a href="javascript:void(0)">woodwhales.cn</a><a href="javascript:void(0)">友链占位</a>';
+$('dateContainer').textContent = new Date().getFullYear();
+renderTabs(); renderList();
+</script>
+</body>
+</html>
