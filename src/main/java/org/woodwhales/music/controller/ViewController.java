@@ -11,13 +11,12 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.woodwhales.music.config.AppConfig;
 import org.woodwhales.music.controller.index.ClickPlayParam;
-import org.woodwhales.music.model.MusicInfoVo;
+import org.woodwhales.music.model.HomeAudioDataVo;
 import org.woodwhales.music.service.SysConfigCacheService;
 import org.woodwhales.music.service.music.impl.MusicServiceImpl;
 import org.woodwhales.music.service.sysConfig.SysConfigService;
 import org.woodwhales.music.service.sysConfig.fun.RebotsSysConfigDefault;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -44,8 +43,9 @@ public class ViewController {
 
 	@GetMapping({"", "index"})
 	public String index(Model model) {
-		List<MusicInfoVo> musicInfoVoList = musicService.listMusic();
-		model.addAttribute("musicInfoList", musicInfoVoList);
+		// 首页一次性数据包（频道 + 独立条目 + 合集分组），由 Thymeleaf 内联 JSON 下发，不发 AJAX
+		HomeAudioDataVo homeAudioData = musicService.listHomeAudioData();
+		model.addAttribute("homeAudioData", homeAudioData);
 		model.addAttribute("appVersion", appConfig.version);
 		SysConfigService.addMusicSite(true, model);
 		return "index";

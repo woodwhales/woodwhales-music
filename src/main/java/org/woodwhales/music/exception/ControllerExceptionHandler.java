@@ -81,6 +81,20 @@ public class ControllerExceptionHandler {
 	}
 
 	/**
+	 * 业务校验失败（内容类型不合法、合集与频道不一致、合集重名等）-> 400，msg 透传业务文案
+	 * <p>
+	 * 用 400 而不是 200：管理端 axios 响应拦截器对「HTTP 200 且 code!=0」会按 responseURL 重定向，
+	 * 与本项目的相对路径 POST（'./xxx'）不兼容；400 与既有参数校验失败（MethodArgumentNotValidException）保持一致。
+	 */
+	@ExceptionHandler(value = BusinessException.class)
+	public ResponseEntity<RespVO<Void>> handleBusiness(BusinessException exception,
+													   HttpServletResponse response) {
+		String msg = exception.getMessage();
+		log.warn("traceId={}, 业务校验失败: {}", MDC.get(TraceIdFilter.TRACE_ID_KEY), msg);
+		return build(response, HttpStatus.BAD_REQUEST, RespCodeEnum.ERROR, msg);
+	}
+
+	/**
 	 * 静态资源/路由不存在：保留原有重定向逻辑
 	 */
 	@ExceptionHandler(value = NoResourceFoundException.class)

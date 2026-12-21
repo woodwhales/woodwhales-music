@@ -63,6 +63,32 @@ public class MusicSimpleInfo {
     private String coverUrl;
 
     /**
+     * 内容类型（频道 code）
+     */
+    private String contentType;
+
+    /**
+     * 内容类型（频道显示名），后台列表展示用
+     */
+    private String contentTypeName;
+
+    /**
+     * 所属合集 id，可空
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long collectionId;
+
+    /**
+     * 合集内序号，可空
+     */
+    private Integer episodeNo;
+
+    /**
+     * 时长（秒），可空
+     */
+    private Integer durationSeconds;
+
+    /**
      * 创建时间
      */
     private java.util.Date gmtCreated;

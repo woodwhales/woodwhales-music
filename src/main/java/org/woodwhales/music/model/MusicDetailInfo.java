@@ -48,6 +48,27 @@ public class MusicDetailInfo {
     private Integer sort;
 
     /**
+     * 内容类型（频道 code）
+     */
+    private String contentType;
+
+    /**
+     * 所属合集 id，可空
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long collectionId;
+
+    /**
+     * 合集内序号，可空
+     */
+    private Integer episodeNo;
+
+    /**
+     * 时长（秒），可空
+     */
+    private Integer durationSeconds;
+
+    /**
      * 标签集合
      */
     private List<TagInfo> tagList;
