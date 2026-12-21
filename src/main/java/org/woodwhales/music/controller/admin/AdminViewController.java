@@ -55,12 +55,14 @@ public class AdminViewController {
 
     @GetMapping({"/"})
     public String home(Model model) {
+        addContentTypes(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
         return "admin2/index";
     }
 
     @GetMapping({"/index"})
     public String home2(Model model) {
+        addContentTypes(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
         return "admin2/index";
     }
@@ -126,7 +128,7 @@ public class AdminViewController {
      */
     @GetMapping({"collection"})
     public String collection(Model model) {
-        model.addAttribute("contentTypes", audioContentTypeService.listEnabled());
+        addContentTypes(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
         return "admin2/collection";
     }
@@ -162,8 +164,17 @@ public class AdminViewController {
      * @param model 视图模型
      */
     private void addAudioDicts(Model model) {
-        model.addAttribute("contentTypes", audioContentTypeService.listEnabled());
+        addContentTypes(model);
         model.addAttribute("collections", audioCollectionService.listAllEnabled());
+    }
+
+    /**
+     * 频道字典（下拉选项）：让后台列表页的「内容类型」筛选、合集管理页、音乐表单共用同一份启用字典。
+     *
+     * @param model 视图模型
+     */
+    private void addContentTypes(Model model) {
+        model.addAttribute("contentTypes", audioContentTypeService.listEnabled());
     }
 
 }

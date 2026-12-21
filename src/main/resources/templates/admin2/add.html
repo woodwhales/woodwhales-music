@@ -70,9 +70,13 @@
                         </el-select>
                     </el-form-item>
                     <el-form-item label="集序号" prop="episodeNo">
-                        <el-input-number v-model="dataForm.episodeNo" :min="1" :disabled="!dataForm.collectionId"
+                        <!-- 未选合集时 episodeNo 语义为 null（后端按排序位置自动编号）：
+                             这里用 v-if 彻底不渲染 el-input-number，避免它在 :min="1" + value=null 时把
+                             显示值钳制成 1、与提交值（null）不一致；选了合集时由 watch 保证 episodeNo 有值 -->
+                        <el-input-number v-if="dataForm.collectionId" v-model="dataForm.episodeNo" :min="1"
                                          size="small"></el-input-number>
-                        <span style="color: #909399; margin-left: 10px">选择所属合集后可填，留空按排序位置自动编号</span>
+                        <span v-else style="color: #909399">未选择合集，不参与合集编号</span>
+                        <span style="color: #909399; margin-left: 10px">留空按排序位置自动编号</span>
                     </el-form-item>
                     <el-form-item label="时长" prop="durationSeconds">
                         <el-input-number v-model="dataForm.durationSeconds" :min="0" size="small"></el-input-number>
@@ -327,6 +331,19 @@
                     sort: [
                         { type: 'number', message: 'sort必须为数字值'}
                     ]
+                }
+            }
+        },
+        watch: {
+            // 「选了合集 → 集序号必须有值；没选合集 → 集序号为 null（后端按排序位置自动编号）」
+            // 目的：让 el-input-number(:min=1) 的显示值与提交值始终一致（它拿到 null 会把显示钳成 1）
+            'dataForm.collectionId': function (collectionId) {
+                if(!collectionId) {
+                    this.dataForm.episodeNo = null;
+                    return;
+                }
+                if(!this.dataForm.episodeNo) {
+                    this.dataForm.episodeNo = 1;
                 }
             }
         },

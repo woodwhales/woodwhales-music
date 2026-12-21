@@ -74,27 +74,37 @@ public class MusicLinkServiceImpl extends ServiceImpl<MusicInfoLinkMapper, Music
                 musicLink.getLinkSource() + "_" + MusicLinkTypeEnum.ofCode(musicLink.getLinkType()).name());
         List<MusicInfoLink> willSaveOrUpdateList = new ArrayList<>();
 
-        for (MusicInfoLinkDetailVo detailVo : linkList) {
-            Integer linkSource = detailVo.getLinkSource();
-            Map<String, String> linkMap = detailVo.getLinkMap();
-            linkMap.entrySet().stream().forEach(entry -> {
-                String linkTypeEnumName = entry.getKey();
-                String linkUrl = entry.getValue();
-                String key = linkSource + "_" + linkTypeEnumName;
-                MusicInfoLink musicInfoLink = mapping.get(key);
-                if(Objects.isNull(musicInfoLink)) {
-                    musicInfoLink = new MusicInfoLink();
-                    musicInfoLink.setMusicId(music.getId());
-                    musicInfoLink.setLinkType(MusicLinkTypeEnum.getMusicLinkTypeEnum(linkTypeEnumName).getCode());
-                    musicInfoLink.setLinkSource(linkSource);
-                    musicInfoLink.setGmtCreated(now);
+        // 判空保护：请求体未传 linkList（且库中也没有既有链接，上面不会提前 return）时 linkList 为 null，
+        // 直接遍历会 NPE -> 500；这里与上面的 CollectionUtils.isEmpty 判空保持同一风格
+        if(CollectionUtils.isNotEmpty(linkList)) {
+            for (MusicInfoLinkDetailVo detailVo : linkList) {
+                Integer linkSource = detailVo.getLinkSource();
+                Map<String, String> linkMap = detailVo.getLinkMap();
+                if(Objects.isNull(linkMap)) {
+                    continue;
                 }
-                musicInfoLink.setGmtModified(now);
-                musicInfoLink.setLinkUrl(linkUrl);
-                willSaveOrUpdateList.add(musicInfoLink);
-            });
+                linkMap.entrySet().stream().forEach(entry -> {
+                    String linkTypeEnumName = entry.getKey();
+                    String linkUrl = entry.getValue();
+                    String key = linkSource + "_" + linkTypeEnumName;
+                    MusicInfoLink musicInfoLink = mapping.get(key);
+                    if(Objects.isNull(musicInfoLink)) {
+                        musicInfoLink = new MusicInfoLink();
+                        musicInfoLink.setMusicId(music.getId());
+                        musicInfoLink.setLinkType(MusicLinkTypeEnum.getMusicLinkTypeEnum(linkTypeEnumName).getCode());
+                        musicInfoLink.setLinkSource(linkSource);
+                        musicInfoLink.setGmtCreated(now);
+                    }
+                    musicInfoLink.setGmtModified(now);
+                    musicInfoLink.setLinkUrl(linkUrl);
+                    willSaveOrUpdateList.add(musicInfoLink);
+                });
+            }
         }
 
-        this.saveOrUpdateBatch(willSaveOrUpdateList);
+        // 空集合不调用 saveOrUpdateBatch（批量执行无意义）
+        if(CollectionUtils.isNotEmpty(willSaveOrUpdateList)) {
+            this.saveOrUpdateBatch(willSaveOrUpdateList);
+        }
     }
 }

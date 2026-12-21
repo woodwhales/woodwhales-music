@@ -34,6 +34,17 @@
                                 <el-form-item label="名称/作者">
                                     <el-input v-model.trim="queryForm.searchInfo" @keyup.enter.native="onQueryForSearch"></el-input>
                                 </el-form-item>
+                                <el-form-item label="内容类型">
+                                    <el-select v-model="queryForm.contentType" clearable placeholder="全部频道"
+                                               @change="onQueryForSearch" style="width: 220px">
+                                        <el-option
+                                                v-for="item in sys.contentTypes"
+                                                :key="item.code"
+                                                :label="item.name"
+                                                :value="item.code">
+                                        </el-option>
+                                    </el-select>
+                                </el-form-item>
                             </el-form>
                         </el-col>
                         <el-col :span="4">
@@ -194,18 +205,20 @@
     </div>
     <th:block th:replace="~{admin2/header::headerScript}"></th:block>
 </body>
-<script type="text/javascript" th:inline="none">
+<script type="text/javascript" th:inline="javascript">
     new Vue({
         el: '#app',
         data: function() {
             return {
                 queryForm: {
-                    searchInfo: null
+                    searchInfo: null,
+                    contentType: null
                 },
                 addTagForm: {
                     tagName: ''
                 },
                 sys: {
+                    contentTypes: [[${contentTypes}]],
                     showAddTagVisible: false,
                     quickTagNameList: [],
                     dateYear: new Date().getFullYear(),
@@ -405,6 +418,7 @@
             },
             initQueryForm() {
                 this.queryForm.searchInfo = null
+                this.queryForm.contentType = null
             },
             initSys() {
                 this.sys.dateYear = new Date().getFullYear();
@@ -420,6 +434,7 @@
                     page: this.sys.currentPage,
                     pageSize: this.sys.pageSize,
                     searchInfo: this.queryForm.searchInfo,
+                    contentType: this.queryForm.contentType,
                     orderBy: this.sys.orderBy
                 }));
             },
@@ -433,6 +448,7 @@
                             this.sys.currentPage = state.page || 1;
                             this.sys.pageSize = state.pageSize || 10;
                             this.queryForm.searchInfo = state.searchInfo || null;
+                            this.queryForm.contentType = state.contentType || null;
                             if(state.orderBy) {
                                 this.sys.orderBy.prop = state.orderBy.prop || null;
                                 this.sys.orderBy.order = state.orderBy.order || null;
@@ -451,6 +467,7 @@
                 this.saveListState();
                 axios.post('./pageMusic', {
                     searchInfo: this.queryForm.searchInfo,
+                    contentType: this.queryForm.contentType,
                     page: this.sys.currentPage,
                     limit: this.sys.pageSize,
                     orderBy: this.sys.orderBy

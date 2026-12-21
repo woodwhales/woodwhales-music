@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
@@ -17,15 +18,20 @@ import org.woodwhales.music.controller.param.AudioCollectionCreateOrUpdateReques
 import org.woodwhales.music.controller.param.PageCollectionQueryRequestParam;
 import org.woodwhales.music.entity.AudioCollection;
 import org.woodwhales.music.entity.AudioContentType;
+import org.woodwhales.music.entity.MusicInfo;
 import org.woodwhales.music.enums.StatusEnum;
 import org.woodwhales.music.exception.BusinessException;
 import org.woodwhales.music.exception.DataNotFoundException;
 import org.woodwhales.music.mapper.AudioCollectionMapper;
+import org.woodwhales.music.mapper.MusicInfoMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -43,6 +49,9 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 
 	@Autowired
 	private AudioContentTypeService audioContentTypeService;
+
+	@Autowired
+	private MusicInfoMapper musicInfoMapper;
 
 	/**
 	 * 首页使用：全部存活合集，按 content_type asc, sort asc, id desc
@@ -76,7 +85,7 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 	}
 
 	/**
-	 * 后台分页查询（contentType 可空）
+	 * 后台分页查询（contentType 可空）；每行回填 episodeCount（合集下未删除条目数）
 	 *
 	 * @param param 分页 + 频道过滤
 	 * @return LayuiPageVO
@@ -89,7 +98,36 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 		wrapper.orderByAsc(AudioCollection::getSort)
 				.orderByDesc(AudioCollection::getId);
 		IPage<AudioCollection> pageResult = this.page(page, wrapper);
+		fillEpisodeCount(pageResult.getRecords());
 		return LayuiPageVO.build(RespCodeEnum.SUCCESS, pageResult.getTotal(), pageResult.getRecords());
+	}
+
+	/**
+	 * 批量回填每部合集的存活集数（一次 in 查询后在内存里计数，避免 N+1）
+	 * <p>
+	 * 只查 id / collection_id 两列；music_info 的逻辑删除（status=2）由 @TableLogic 自动排除，
+	 * 统计口径 = 合集下未删除的条目数。
+	 *
+	 * @param audioCollectionList 当页合集，可为空
+	 */
+	private void fillEpisodeCount(List<AudioCollection> audioCollectionList) {
+		if (CollectionUtils.isEmpty(audioCollectionList)) {
+			return;
+		}
+		List<Long> collectionIdList = new ArrayList<>();
+		for (AudioCollection audioCollection : audioCollectionList) {
+			collectionIdList.add(audioCollection.getId());
+		}
+		List<MusicInfo> musicInfoList = musicInfoMapper.selectList(Wrappers.<MusicInfo>lambdaQuery()
+				.select(MusicInfo::getId, MusicInfo::getCollectionId)
+				.in(MusicInfo::getCollectionId, collectionIdList));
+		Map<Long, Integer> countMapping = new HashMap<>();
+		for (MusicInfo musicInfo : musicInfoList) {
+			countMapping.merge(musicInfo.getCollectionId(), 1, Integer::sum);
+		}
+		for (AudioCollection audioCollection : audioCollectionList) {
+			audioCollection.setEpisodeCount(countMapping.getOrDefault(audioCollection.getId(), 0));
+		}
 	}
 
 	/**

@@ -269,6 +269,10 @@ public class MusicServiceImpl extends ServiceImpl<MusicInfoMapper, MusicInfo> {
 								.or()
 								.like(MusicInfo::getAlbum, param.getSearchInfo()));
 		wrapper.eq(MusicInfo::getStatus, StatusEnum.DEFAULT.code);
+		// 后台列表的「内容类型」筛选（可选）：非空时等值过滤，其它查询/排序/计数口径不变；
+		// 非法 code 不特殊处理（自然查空结果，不报 500）
+		wrapper.eq(StringUtils.isNotBlank(param.getContentType()),
+				MusicInfo::getContentType, StringUtils.trim(param.getContentType()));
 		if(param.emptyOrderBy()) {
 			wrapper.orderByAsc(MusicInfo::getSort)
 					.orderByDesc(MusicInfo::getId);

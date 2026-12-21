@@ -79,6 +79,12 @@ public class AudioCollection implements Serializable {
 	private Byte status;
 
 	/**
+	 * 集数（非表字段）：仅后台分页查询时按 music_info 批量统计后回填，用于删除确认文案等展示
+	 */
+	@TableField(exist = false)
+	private Integer episodeCount;
+
+	/**
 	 * 创建时间
 	 */
 	@TableField(value = "gmt_created")

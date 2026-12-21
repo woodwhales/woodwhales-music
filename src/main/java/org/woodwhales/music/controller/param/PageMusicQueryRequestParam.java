@@ -18,6 +18,11 @@ public class PageMusicQueryRequestParam extends PageQueryParam {
 
     private String searchInfo;
 
+    /**
+     * 内容类型（频道 code）过滤，可空；为空查全部频道，取值不在启用字典中时查空结果（不报错）
+     */
+    private String contentType;
+
     private OrderBy orderBy;
 
     @Data
