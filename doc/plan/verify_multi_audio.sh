@@ -12,7 +12,7 @@
 #   6. 孤儿集为 0（collection_id 非空但合集不存在 / 已逻辑删除的行）
 #
 # 用法：
-#   bash scripts/verify_multi_audio.sh
+#   bash doc/plan/verify_multi_audio.sh
 # 可用环境变量覆盖连接参数（默认值与 application.yml 一致）：
 #   PG_HOST=127.0.0.1 PG_PORT=5434 PG_USER=postgres PG_PASSWORD=postgres PG_DATABASE=open_music
 # 说明：本脚本只读断言，不修改任何数据；仓库内示例数据见 doc/plan/sample-multi-audio.sql（可选导入）。
@@ -30,7 +30,7 @@ export PGPASSWORD="$PG_PASSWORD"
 
 if ! command -v psql >/dev/null 2>&1; then
     echo "[SKIP] 未找到 psql 命令：请安装 PostgreSQL 客户端，或在容器内执行本脚本"
-    echo "       例：docker compose exec -T postgres bash < scripts/verify_multi_audio.sh"
+    echo "       例：docker compose exec -T postgres bash < doc/plan/verify_multi_audio.sh"
     exit 2
 fi
 

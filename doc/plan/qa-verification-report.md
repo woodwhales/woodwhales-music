@@ -34,7 +34,7 @@
 | 登录方式（已打通） | `GET /admin/login` 200 → `POST /admin/loginTo`（form：`username=admin&password=admin`）302 到 `/admin/`，取 `JSESSIONID`（curl cookie jar）；带 cookie 访问 `/admin/index`、`/admin/collection` 均 200。后续所有接口用例都带该 cookie |
 | 浏览器级验证 | 无头 Chrome 159（`--headless=new --remote-debugging-port=19222`，临时 profile），Node 22 经 WebSocket 直连 CDP：`Runtime.evaluate` + `Input.dispatchMouseEvent`（真实用户手势，避免 `audio.play()` 被 autoplay 策略拒绝）+ `Network.*` 监听 + `Emulation.setDeviceMetricsOverride` |
 | 存量库怎么造 | `doc/sql/*.sql` 是 MySQL（HeidiSQL）导出（`CREATE DATABASE` / `ENGINE=InnoDB`），**不能直接导入 PostgreSQL**；因此改用 Flyway `--spring.flyway.target=2` 先做「V3 之前」的库（`music_info` 1885 行：status 0=1865 / 2=20；link_status 0=16 / 1=1869；无 `audio_collection`、无 4 个新列），再正常启动跑 V3 |
-| 断言脚本 | `scripts/verify_multi_audio.sh`（12 条 psql 断言）在容器内 `bash -s` 执行；示例数据 `doc/plan/sample-multi-audio.sql`（id 900001~900007）导入 fresh 库 |
+| 断言脚本 | `doc/plan/verify_multi_audio.sh`（12 条 psql 断言；原 `scripts/`，后移至 `doc/plan/`）在容器内 `bash -s` 执行；示例数据 `doc/plan/sample-multi-audio.sql`（id 900001~900007）导入 fresh 库 |
 
 ---
 
@@ -44,7 +44,7 @@
 
 ### §7.1 A. 空库（全新安装）
 
-执行：`open_music_fresh` 空库 → 启动应用 → Flyway V1/V2/V3 自动迁移 → 容器内跑 `scripts/verify_multi_audio.sh`。
+执行：`open_music_fresh` 空库 → 启动应用 → Flyway V1/V2/V3 自动迁移 → 容器内跑 `doc/plan/verify_multi_audio.sh`（原 `scripts/`，后移至 `doc/plan/`）。
 
 | 断言 | 结果 | 证据 |
 |---|---|---|
@@ -252,7 +252,7 @@
 | ② | `BusinessException` 走 HTTP 400 + `code=-1` | **接受** | 与管理端 axios 拦截器既有约定一致（`error.response.data.msg` 可直接展示）；实测 400 文案全部友好落地（重名、跨频道、专辑必填、集序号/时长越界等）；唯一遗憾是前端提示前缀 `请求失败: 400`（既有拦截器行为，非本次引入） |
 | ③ | 合集排序 `content_type asc, sort asc, id desc` | **接受，但记录口径差异（D5）** | 首页按频道分组展示，`content_type` 优先让「先建频道先出」稳定；后台分页 `sort asc, id desc` 未同步，属可接受差异 |
 | ④ | `exportMusic` 行数口径不变（`size + 3`） | **接受** | 实测 `totalCount=1865`（与 `status<>2` 数一致）、导出 5 列含「内容类型」中文频道名，`export.html` 再加一行列说明，口径清晰 |
-| ⑤ | `verify_multi_audio.sh` 被 `.gitignore` 忽略，`git add -f` 入库 | **接受** | 脚本已入库可用（本次在临时容器内直接跑出 `PASS=12 FAIL=0`，fresh/legacy 两库均通过）；建议后续在 `.gitignore` 对 `scripts/` 做例外，避免下次再漏 |
+| ⑤ | `verify_multi_audio.sh` 被 `.gitignore` 忽略，`git add -f` 入库 | **接受（已处理：后移至 `doc/plan/verify_multi_audio.sh`）** | 脚本已入库可用（本次在临时容器内直接跑出 `PASS=12 FAIL=0`，fresh/legacy 两库均通过）；后续处理：QA 建议的 `.gitignore` 例外改为**把脚本迁到 `doc/plan/`**（`scripts/` 在 `.gitignore` 里是仓库既定约定「一次性运维脚本不入库」），文档与命令示例已同步改为 `doc/plan/verify_multi_audio.sh` |
 | ⑥ | `admin2/index` 未做类型筛选 | **接受但记 D3（P2 体验缺口）** | 列已展示中文类型名；筛选缺失影响运营效率 |
 | ⑦ | 删除确认文案无条目数 | **接受但记 D4（P2）** | 文案已说明「其下条目将变为未分组条目（不删除音频）」，语义完整，仅缺 N 集数字（`episodeCount` 已在分页数据里） |
 | ⑧ | `detailCollection` 已实现但前端编辑用行数据 | **接受** | 行数据已含 `id/contentType/title/sort`（编辑表单无 `episodeCount` 等字段），少一次请求；`detailCollection` 实测可用（200/404/400 全通），为后续/接口调用保留合理 |
@@ -303,7 +303,7 @@
 ### 附：本次验证的实际命令/响应关键片段（供复核）
 
 ```text
-# 1) 空库 verify 断言（容器内 bash -s scripts/verify_multi_audio.sh）
+# 1) 空库 verify 断言（容器内 bash -s doc/plan/verify_multi_audio.sh；验证当时脚本路径为 scripts/，后移至 doc/plan/）
 PASS=12 FAIL=0     （open_music_fresh 与 open_music_legacy 均同）
 
 # 2) 接口（节选）

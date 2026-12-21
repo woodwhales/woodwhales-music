@@ -505,7 +505,7 @@ public class MusicInfoVo {
 ### 2.3 组装规则（必须与实现逐条对齐）
 
 1. **可播放过滤沿用现状**：`status` 由 `@TableLogic` 自动排除 2；仍需 `link_status = 1` 且 (当前 `music.link.source` 来源的) `audioUrl` 非空——与 `MusicServiceImpl.listMusic()` 完全一致（`LinkStatusEnum.LINKED.match(...) && isNotBlank(audioUrl)`）。**不为新频道放宽这条**，否则会出「点了没声音」的行。
-2. **停用行（`status = 1`）**：现状首页 `listMusic()` 是「按 status 升序展示，不排除停用」。**P0 保持现状不改语义**（问题 5 待确认：是否改为首页隐藏停用）。
+2. **停用行（`status = 1`）**：**实现口径 = 新旧一致地「不展示」**（修订，原表述「按 status 升序展示，不排除停用」与实际不符）。原因：`MusicInfo.status` 带 `@TableLogic(delval = "2")`，MyBatis-Plus 的 select 会自动追加 `status = 0`，因此**旧代码的 `listMusic()` 也查不出 `status = 1` 的行**。P0 不给停用行开特例（即首页对停用行的可见性只能是「不可见」）；实现仍保留 `orderByAsc(status)` 以保持与旧查询逐字一致。实测结论：V2 存量 1885 行（全部 status=0）在首页全部进入 tracks（可播放者），库中若置 `status = 1` 的条目**不会**出现在首页。
 3. `tracks` = `collection_id IS NULL`；`collections[*].episodes` = `collection_id = 该合集 id`。
 4. **孤儿集降级**：`collection_id` 非空但对应合集已删除/停用时，该条目**降级进 `tracks`**（按独立条目展示），不丢数据。后台删除合集时的提示语要说明「其下 N 集将变为未分组条目」。
 5. **`episodeNo` 兜底**：组装时若 `episode_no` 为 `null`，按排序后位置补 `1..N` 写进 VO（只影响下发值，不改库），前端永远拿到非空序号。
@@ -737,7 +737,7 @@ src/main/resources/templates/admin2/collection.html                   合集管�
 src/main/resources/static/css/audio-home.css                          首页新增样式（Tab / 合集分组 / quiet 封面 / 时长）
 
 doc/plan/sample-multi-audio.sql                                       P0 验证用示例合集+集数据（非 Flyway 迁移）
-scripts/verify_multi_audio.sh                                         迁移结果断言脚本（psql）
+doc/plan/verify_multi_audio.sh                                        迁移结果断言脚本（psql；原 scripts/，后移至 doc/plan/，因 .gitignore 忽略 scripts/）
 ```
 
 ### 4.2 修改（12 个 + 1 个可选）
@@ -865,7 +865,7 @@ graph LR
 
 **涉及文件**
 - 新增 `doc/plan/sample-multi-audio.sql`（2 部有声小说合集 + 各自若干集 + 1 段电影音频合集，全部指向现有可播放的 `music_info_link` 或手工填 URL；**放在 `doc/plan/`，不进 Flyway**）
-- 新增 `scripts/verify_multi_audio.sh`（psql 断言：字典 3 行、`content_type` 无 NULL、索引存在、孤儿集为 0）
+- 新增 `doc/plan/verify_multi_audio.sh`（psql 断言：字典 3 行、`content_type` 无 NULL、索引存在、孤儿集为 0；**原 `scripts/`，后移至 `doc/plan/`**）
 - 修改 `service/music/impl/MusicServiceImpl.java`（**仅** `exportMusic()` 加「内容类型」列，必须在 T02 之后合入）
 - 修改 `templates/admin2/export.html`（可选：导出说明文字）
 
@@ -881,7 +881,7 @@ graph LR
 2. **合集最小 CRUD 是否放 P0？** 我建议放 P0（否则新建有声小说只能写 SQL）。若用户接受「P0 只支持 SQL 建合集」，可砍掉 `admin2/collection.html` + `AdminCollectionController`（T04 缩水一半，T04 仍保留音乐表单部分）。
 3. **频道用字典表还是 Java 枚举？** 我选字典表（量词/排序是可配置属性）。若用户想「少一张表」，可退化成枚举 + 前端量词写死，代价是加频道要发版。
 4. **`album`（专辑）是否仍强制必填？** 有声小说的「集」通常没有专辑。我的建议：取消 `@NotBlank`，改成「音乐频道必填、其它频道可空」。这会轻微放宽原有校验，需确认。
-5. **首页是否隐藏 `status=1`（停用）的条目？** 现状 `listMusic()` 是**展示**停用条目的（只按 status 排序）。P0 我保持现状不变；若要「停用即首页不可见」是行为变更，请确认。
+5. **首页是否隐藏 `status=1`（停用）的条目？**（已按实测结论落定）原判断「现状 `listMusic()` 是展示停用条目的」**有误**：`MusicInfo.status` 带 `@TableLogic(delval = "2")`，MyBatis-Plus 的 select 会自动追加 `status = 0`，旧口径其实也**不展示** `status = 1` 的行。因此 P0 无需任何行为变更：新旧口径都是「停用行不展示」，实现未新增任何过滤条件（仅保留 `orderByAsc(status)` 让查询与旧代码逐字一致）。实测：同一套迁移后的 1885 行存量数据下，`listMusic()` 与首页 `tracks` 对 `status = 1` 的行均无返回。
 6. **列表封面：有真实封面就用图片、无封面才用首字色块？** v3 原型全是色块（演示数据无图），但旧站真实数据都有 `coverUrl`。我的方案是「有图用图，无图色块」——避免视觉倒退。若用户希望统一成色块风格，改动只在前端渲染函数里。
 
 > 6 个问题都不阻塞 T01（数据底座是所有方案的公共前置）。
@@ -898,7 +898,7 @@ docker compose down -v            # 清空 postgres-data volume
 docker compose up -d postgres
 # 待 pg_isready 通过后启动应用（或直接 up 全部）
 ```
-断言（`scripts/verify_multi_audio.sh` 自动跑）：
+断言（`doc/plan/verify_multi_audio.sh` 自动跑；原 `scripts/verify_multi_audio.sh`，后移至此）：
 - `flyway_schema_history` 有 V1、V2、V3 三条 `success = t`；
 - `select count(*) from audio_content_type where status = 0` = **3**，code 依次 `music/audiobook/movie`；
 - `\d music_info` 含 `content_type / collection_id / episode_no / duration_seconds`，且 `content_type` 为 `NOT NULL DEFAULT 'music'`；
