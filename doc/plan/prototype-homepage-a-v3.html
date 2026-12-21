@@ -265,6 +265,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   transition: color 0.3s; line-height: 2;
 }
 #playlist .ep-more:hover { color: #fff; }
+#playlist .ep-empty { padding: 2px 0 3px 61px; color: #8a8a8a; cursor: default; }
 #playlist .empty { padding: 14px 0 14px 25px; color: #8a8a8a; }
 
 /* ---------- 5. 页脚与回到顶部（旧站 my-css.css 1:1） ---------- */
@@ -483,7 +484,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
         '<span class="dur">' + fmt(epDur(c, i)) + '</span>' +
       '</li>';
     }
-    if (c.episodes > 5) {
+    if (c.episodes === 0) {
+      eps = '<li class="ep-empty">该合集暂无音频</li>';    // 0 集合集：头部照常显示「共 0 集」，展开后给一行弱提示
+    } else if (c.episodes > 5) {
       eps += showAll
         ? '<li class="ep-more" data-collapse="' + c.id + '" role="button" tabindex="0">收起</li>'
         : '<li class="ep-more" data-expand="' + c.id + '" role="button" tabindex="0">展开全部（共 ' + c.episodes + ' ' + c.unit + '）</li>';
