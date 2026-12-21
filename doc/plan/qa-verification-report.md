@@ -9,14 +9,18 @@
 
 ## 1. 验证结论
 
-**结论：PASS with issues**
+**结论：PASS with issues**（首轮，0ca0d78）→ **复验后：PASS（1451f11 / ad1d5d3，D1~D4 全部修复并复验通过，见 §8）**
 
-一句话摘要：**T01~T05 的全部核心能力（V3 迁移 + 空库/存量库升级 + 幂等、首页三频道 Tab/合集折叠展开/播放序列隔离/clickPlayer、合集 CRUD 接口、admin2 音乐表单 4 个新字段与合集管理页、XSS 转义、701px 以下响应式）均已实测通过，未发现 P0/P1 缺陷；仅有 1 个「非本分支引入」的 P2 接口健壮性缺陷（`linkList` 省略时 500）与 3 个 P2/P3 体验瑕疵，另有一批「未做运行时验证」的既有功能（见 §6）。**
+一句话摘要：**T01~T05 的全部核心能力（V3 迁移 + 空库/存量库升级 + 幂等、首页三频道 Tab/合集折叠展开/播放序列隔离/clickPlayer、合集 CRUD 接口、admin2 音乐表单 4 个新字段与合集管理页、XSS 转义、701px 以下响应式）均已实测通过，未发现 P0/P1 缺陷；首轮仅有 1 个「非本分支引入」的 P2 接口健壮性缺陷（`linkList` 省略时 500）与 3 个 P2/P3 体验瑕疵，另有一批「未做运行时验证」的既有功能（见 §6）。**
+
+首轮（0ca0d78）发现：
 
 - P0：0
 - P1：0
 - P2：3（D1 接口 500 预存在、D2 集序号 UI 钳制、D4 删除确认无条目数；另 D3 为 P2 体验缺口）
 - P3：1（D5 排序口径差异，见 §5 偏差③）
+
+**复验（1451f11 + ad1d5d3）结论：D1 / D2 / D3 / D4 全部 PASS（接口级 + 真实浏览器级，证据见 §8）；未发现新问题；D5 仍作为 P3 已知差异保留（未要求修复）。当前无未关闭的 P0/P1/P2 缺陷。**
 
 ---
 
@@ -127,8 +131,8 @@
 | `durationSeconds=-5` | ✅ | 400 `{"code":-1,"msg":"时长不能小于0"}` |
 | 引用不存在的合集（collectionId=999999999） | ✅ | 400 `{"code":-1,"msg":"所属合集不存在或已删除"}`（不是 500） |
 | musicName / artist 为空 | ✅ | 400「音乐名称不允许为空」/「作者不允许为空」 |
-| 不带 collectionId 但传 episodeNo=5（设计：应被清空） | ⚠️ **HTTP 500（缺陷 D1）** | 500 `{"code":-1,"msg":"服务器内部错误"}`；**补传 `linkList:[]` 后** 200，DB `episode_no = NULL`、`content_type = 'music'`，失败请求已整体回滚无脏数据 → 清空语义本身生效，500 由 `linkList` 缺省触发（见 D1） |
-| 省略 contentType（应默认 music） | ⚠️ **HTTP 500（同 D1）** | 同上；补 `linkList:[]` 后 200，DB `content_type='music'` |
+| 不带 collectionId 但传 episodeNo=5（设计：应被清空） | ✅ **已修复（首轮为 ⚠️ HTTP 500 / D1，复验通过见 §8）** | 首轮：500 `{"code":-1,"msg":"服务器内部错误"}`；补传 `linkList:[]` 后 200 且 DB `episode_no=NULL`。**复验（1451f11 后）**：不传 `linkList` 直接 **200 `{"code":0,"msg":"操作成功"}`**，DB `content_type='music'`、`collection_id=NULL`、`episode_no=NULL`（清空语义生效，见 §8.1） |
+| 省略 contentType（应默认 music） | ✅ **已修复（首轮为 ⚠️ HTTP 500 / 同 D1，复验通过见 §8）** | 首轮：同上 500；复验：不传 `linkList` 也 200，DB `content_type='music'`（DEFAULT 兜底） |
 | `pageMusic` / `exportMusic` | ✅ | `pageMusic` 200 `count=1867`；`exportMusic` 200 `totalCount=1865`，导出 5 列（序号/音乐名称/专辑/作者/**内容类型**，值为中文频道名） |
 
 未登录访问（`WebSecurityConfig` 未改，用于确认行为与既有页面一致）：
@@ -171,8 +175,8 @@
 |---|---|---|
 | `/admin/add` 新增时内容类型默认「音乐」 | ✅ | 表单 `dataForm.contentType='music'`；`el-select` 显示「音乐」 |
 | 选「有声小说」后合集下拉只剩有声小说合集 | ✅ | `collectionOptions`：全部 9 → audiobook 过滤 6（`add.html` 的 computed 按 contentType 过滤 + `onChangeContentType` 清空不属于新频道的 collectionId） |
-| 切频道清空合集（联动） | ✅（有 D2 小瑕疵） | `onChangeContentType` 后 `dataForm.collectionId=null`；**但集序号输入框显示为 `1`**（见 D2） |
-| 不选合集时集序号不可填 | ⚠️ 静态审查 | `add.html:73` `:disabled="!dataForm.collectionId"`；未在浏览器单独断言 disabled 态 |
+| 切频道清空合集（联动） | ✅（首轮有 D2 小瑕疵）→ ✅ **已修复（1451f11，复验见 §8.2）** | 首轮：`onChangeContentType` 后 `collectionId=null` 但集序号输入框被钳制显示 `1`。**复验**：改为 `v-if="dataForm.collectionId"` 条件渲染 + `watch('dataForm.collectionId')`；清空合集或切回「音乐」后**集序号输入框完全不存在**（`hasNumberInput:false`、`episodeNo:null`），仅显示灰字「未选择合集，不参与合集编号」 |
+| 不选合集时集序号不可填 | ✅（复验浏览器实测，原为静态审查） | 复验（1451f11）：无合集时 DOM 中无 `el-input-number`，灰字提示「未选择合集，不参与合集编号」；选了合集后输入框出现且默认值 `1`（见 §8.2） |
 | 编辑回显 4 个新字段 | ✅ | `/admin/add?id=<QA有声条目>`：内容类型「有声小说」/ 所属合集「QA回显合集」/ 集序号「4」/ 时长「125」；`vm.dataForm` 一致（`collectionId` 为字符串雪花 id） |
 | 「读取时长」按钮 | ⚠️ 仅降级分支实测 | 无音频链接时 `$message.warning("请先填写音频链接")`（实测）；**成功读取分支未在浏览器实测**（临时环境无跨域可访问音频）。静态审查：`new Audio(audioUrl)` + `loadedmetadata` → `Math.round(audio.duration)`，异常/超时 `$message.warning` 降级，逻辑合理（见 §6） |
 | music 频道 album 必填前端动态校验 | ✅ | music 频道空专辑时 `validateField('album')` 报「请输入专辑」；audiobook 频道不拦截 |
@@ -181,7 +185,7 @@
 | `/admin/collection` 分页 / 按频道过滤 | ✅ | 首屏 `total=9`；切换 audiobook → `total=6`；内容类型列显示中文名 |
 | 新增合集（UI） | ✅ | dialog 填 `movie / QA界面新增合集 / sort 9` → 提交后 dialog 关闭、`total=10` |
 | 重名校验提示（UI） | ✅ | 再次提交同名 → dialog 保留、提示 `["请求失败: 400","同一频道下已存在同名合集：QA界面新增合集"]`（`showError` 优先展示后端 `msg`） |
-| 删除合集（UI）+ 确认文案 | ✅（文案缺条目数，D4） | 确认框文案：`删除后其下条目将变为未分组条目（不删除音频），是否确认删除合集「QA界面新增合集」?`；确认后 `total=9`、行消失、提示「操作成功」 |
+| 删除合集（UI）+ 确认文案 | ✅（首轮文案缺条目数，D4）→ ✅ **已修复（1451f11，复验见 §8.3）** | 首轮：`删除后其下条目将变为未分组条目（不删除音频），是否确认删除合集「QA界面新增合集」?`（无 N）。**复验**：N>0 时文案含条目数（实测 3 集 → `删除后其下 3 个条目将变为未分组条目（不删除音频），确认删除合集「示例·有声小说甲」?`），N=0 时为 `该合集下暂无条目（0 个），确认删除合集「…」?` |
 | 浏览器异常 | ✅ | `exceptions=[]` |
 
 ### §7.6 回归清单（不能坏的老功能）
@@ -202,6 +206,8 @@
 
 ### D1（P2，**非本分支引入，pre-existing**）`POST /admin/createOrUpdateMusic` 省略 `linkList` 时 500
 
+> **状态：✅ 已修复（1451f11）并经 QA 接口级复验通过，见 §8.1。**
+
 - 位置：`src/main/java/org/woodwhales/music/service/music/impl/MusicLinkServiceImpl.java:77`（`for (MusicInfoLinkDetailVo detailVo : linkList)` 未判空；判空只在 :67 做了「为空且库中已有链接」分支）；调用点 `src/main/java/org/woodwhales/music/service/music/impl/MusicServiceImpl.java:473`
 - 现象：请求体不带 `linkList` 字段，且该音乐在 `music_info_link` 无既有链接时 → `NullPointerException` → `ControllerExceptionHandler` 兜底 → **HTTP 500 `{"code":-1,"msg":"服务器内部错误"}`**
 - 复现（实测 M6 / M10）：
@@ -218,6 +224,8 @@
 
 ### D2（P2，前端 UI 一致性）切换频道后「集序号」输入框显示被钳制为 1
 
+> **状态：✅ 已修复（1451f11）并经 QA 浏览器级复验通过，见 §8.2。**
+
 - 位置：`src/main/resources/templates/admin2/add.html:73`（`<el-input-number v-model="dataForm.episodeNo" :min="1" :disabled="!dataForm.collectionId">`）与 `add.html:370` / `:378`（`onChangeContentType` 把 `episodeNo` 置 `null`）
 - 现象：编辑一条「有声小说 + 已选合集 + 集序号 4」的条目，把内容类型改成「电影音频」→ `dataForm.collectionId` 正确变为 `null`、合集下拉清空，**但集序号输入框显示 `1`**（Element-UI 把 `null < min` 钳制回 min 并回写 v-model）
 - 实际影响：提交前 `add.html` 会把「无 collectionId」的 `episodeNo` 归一为 `null`（约 `:664` / `:736`），后端 `MusicCreateOrUpdateRequestBody.trim()` 也会清空；**落库结果为 `episode_no = NULL`（实测正确）**，故只影响界面观感，不产生错误数据
@@ -227,11 +235,15 @@
 
 ### D3（P2，体验缺口，对应偏差⑥）后台音乐列表无「内容类型」筛选
 
+> **状态：✅ 已修复（1451f11）并经 QA 浏览器级复验通过，见 §8.1。**
+
 - 位置：`src/main/resources/templates/admin2/index.html`（列表查询区只有关键字；`pageMusic` 请求体无 `contentType` 字段）、`MusicServiceImpl.pageMusic`
 - 现象：列表新增了「类型」列，但无法按频道过滤/排序，混合分页中定位某个 audiobook/movie 条目只能逐页翻
 - 建议：`PageMusicQueryRequestParam` 增 `contentType`（可空）+ `pageMusic` 加条件 + 列表查询条加频道下拉
 
 ### D4（P2，体验/文案，对应偏差⑦）删除合集确认框未显示条目数
+
+> **状态：✅ 已修复（1451f11）并经 QA 浏览器级复验通过，见 §8.3。**
 
 - 位置：`src/main/resources/templates/admin2/collection.html` `onDelete()` 的 `$confirm` 文案
 - 现象：实际文案为 `删除后其下条目将变为未分组条目（不删除音频），是否确认删除合集「XXX」?`；设计 §2.3-4 要求说明「其下 **N** 集将变为未分组条目」
@@ -300,6 +312,105 @@
 
 ---
 
+## 8. 复验（1451f11 + ad1d5d3：D1~D4 修复 + verify 脚本迁移 + 设计文档修正）
+
+**复验结论：D1 / D2 / D3 / D4 全部 PASS（接口级 + 真实浏览器级）；未发现新问题；脚本迁移与文档修正核对通过；`mvn compile/package` 仍通过。**
+
+> 说明：主理人要求的「§3 中 D1~D4 条目已同步更新为已修复」已同步完成（§3 接口表的两个 ⚠️ 500 行、§7.5 的 D2/D4 相关行均已改成 ✅ 并标注复验结论；§4 每条缺陷标题下也加了 `状态：✅ 已修复（1451f11）并复验通过`）。本节记录复验证据。
+
+### 8.0 复验环境
+
+| 项 | 内容 |
+|---|---|
+| 代码 | `feature/multi-audio-homepage`，HEAD `ad1d5d3`（`0ca0d78 → 19942ac(报告) → 1451f11(D1~D4) → ad1d5d3(脚本/文档)`），工作区干净 |
+| 构建 | PowerShell：`mvn -o -q -DskipTests compile` → exit 0；`mvn -o -q -DskipTests package` → exit 0，产出新 `target/woodwhales-music.jar` |
+| 临时数据库 | 独立容器 `qa-pg-p2fix`（`postgis/postgis:16-3.4`，`127.0.0.1:55435 -> 5432`，库 `open_music_qa2`）；应用 `java -jar target/woodwhales-music.jar --server.port=18090`（环境变量覆盖 PG_*，仍**未触碰 dev 5434 容器**）；启动日志 `Successfully applied 3 migrations to schema "public", now at version v3` |
+| 登录 | `POST /admin/loginTo`（admin/admin）→ 302 `/admin/`，JSESSIONID cookie |
+| 数据 | 迁移后导入 `doc/plan/sample-multi-audio.sql`：900001=3 集 / 900002=2 集 / 900003=1 集 / 900004=0 集 |
+| 浏览器 | 无头 Chrome（CDP `127.0.0.1:19223`），Node WebSocket，**真实 `Input.dispatchMouseEvent` 点击**（下拉、选项、clear 图标、按钮、确认框均走坐标点击，不用 DOM `.click()`/vm 直调冒充） |
+
+### 8.1 逐项复验结果
+
+**D1（`linkList` 省略 500）——接口级 ✅ PASS**
+
+| 用例 | 结果 | 证据 |
+|---|---|---|
+| 新增：不传 `linkList`（`episodeNo=7`、无 collectionId、music） | ✅ | `POST /admin/createOrUpdateMusic` → **200 `{"code":0,"msg":"操作成功","data":null}`**（修复前为 500）；DB：`QA2无linkList｜content_type=music｜collection_id=NULL｜episode_no=NULL｜duration_seconds=NULL｜link_status=0`，`music_info_link` 该 music_id 0 行 → **episodeNo 归一清空生效、content_type 默认 music、无脏数据** |
+| 更新：同一行（库中无链接）不传 `linkList` | ✅ | 200 `code=0`；DB `artist=QA2作者改｜sort=501｜content_type=music｜episode_no=NULL｜link_status=0`（修复前此处 NPE→500） |
+| 基线：带 `linkList` 创建 | ✅ | 200；`music_info_link` 2 行（AUDIO_LINK/COVER_LINK）→ 链接写入行为正常 |
+| 更新：库中已有链接的行**不传 `linkList`** | ✅（沿用既有语义，见 §8.2 观察 1） | 200；既有链接被**逻辑删除**（`music_info_link.status=2`，2 行均置 2），`link_status=0` —— 即「不传 linkList = 清空链接」，与修复前 `:67-70` 分支行为一致，非本次改动引入 |
+| `linkList:[{"linkSource":1}]`（`linkMap=null`，新加的判空保护） | ✅ | 200 `code=0`（修复前会 NPE）；该行链接仍 0 行 |
+| 失败请求无脏数据 | ✅ | 上述各请求后 `music_info`/`music_info_link` 核对一致，无残留半成品行 |
+
+**D3（index 内容类型筛选）——浏览器级 ✅ PASS（真实点击）**
+
+| 用例 | 结果 | 证据 |
+|---|---|---|
+| `/admin/index` 查询区出现「内容类型」下拉，选项来自字典（3 个） | ✅ | 表单 label `["名称/作者","内容类型"]`；点击下拉后可见选项 `["音乐","有声小说","电影音频"]`；`sys.contentTypes = music:音乐 / audiobook:有声小说 / movie:电影音频`（`[[${contentTypes}]]` 正常渲染，模板 `th:inline="javascript"` 仅此 1 处内联表达式） |
+| 选「有声小说」查询 | ✅ | 点击选项后：`queryForm.contentType="audiobook"`、`sys.total=5`、`tableData` 全部 `contentType=audiobook`、类型列显示「有声小说」；期间仅触发 **1 次** `POST /admin/pageMusic` |
+| 与既有筛选叠加 | ✅ | 叠加 `searchInfo="Someone"` 点「搜索」：`total=1`、titles `["Someone Like You"]`（与接口 `{"contentType":"audiobook","searchInfo":"Someone"}` → `count=1` 一致），无报错 |
+| 点「重置」 | ✅ | `searchInfo=null`、`contentType=null`、`total=1867`（恢复全量） |
+| 用 clear 图标清空 | ✅ | 先选「电影音频」（`total=1`）→ hover 后点击 clear 图标 → `contentType=""`、`total=1867`、输入框清空（后端 `isNotBlank` 判定空串等价 null，不报错） |
+| 非法 code 不报错 | ✅ | 接口 `{"contentType":"podcast"}` → 200 `{"code":0,"count":0,"data":[]}`（不 500） |
+| 导出仍可用且为全量 | ✅ | 页面「导出」按钮存在；`/admin/export` fetch 200；`POST /admin/exportMusic {}` → `totalCount=1864`、5 列含「内容类型」（**未按 contentType 过滤**，符合要求；总数小于 pageMusic 1867 属既有口径，见 §8.2 观察 2） |
+| 控制台 | ✅ | `exceptions=[]`、无非 info 级 console 输出 |
+
+**D4（删除合集确认文案）——浏览器级 ✅ PASS（真实点击）**
+
+| 用例 | 结果 | 证据 |
+|---|---|---|
+| `pageCollection` 每行回填 `episodeCount` | ✅ | 接口 `{"page":1,"limit":20}` → `count=4`，`episodeCount` 分别 `900003=1 / 900001=3 / 900004=0 / 900002=2`（与 SQL 计数一致）；带 `contentType=audiobook` 过滤与 `limit=2` 分页时同样回填 |
+| N>0 文案（示例·有声小说甲，3 集） | ✅ | 弹窗文案：`删除后其下 3 个条目将变为未分组条目（不删除音频），确认删除合集「示例·有声小说甲」?` |
+| 点「取消」不真删 | ✅ | 取消后 `sys.total=4`、4 行都在、提示「已取消删除」；DB 合集仍 status=0 |
+| N=0 文案（示例·空合集 0 段） | ✅ | 弹窗文案：`该合集下暂无条目（0 个），确认删除合集「示例·空合集（0 段）」?` |
+| 确认删除空合集 | ✅ | `total 4→3`、行消失、提示「操作成功」；DB `900004 status=2` |
+| 确认删除有 2 集的合集（示例·有声小说乙） | ✅ | 文案 `删除后其下 2 个条目将变为未分组条目（不删除音频），确认删除合集「示例·有声小说乙」?`；确认后 `total 3→2`；DB：`900002 status=2`，其下 2 条 `music_info` 行**未删未改**（id 250 `Glad You Came` episodeNo 1、id 3 `红日` episodeNo 2，仍指向 900002）；首页数据包：`tracks=1860`，两条孤儿集**降级进 tracks**（`('250','Glad You Came','audiobook',1)、('3','红日','audiobook',2)`），`collections` 仅剩 `900001(3 集)、900003(1 集)` |
+| 控制台 | ✅ | `exceptions=[]` |
+
+**D2（集序号组件）——浏览器级 ✅ PASS（真实点击）**
+
+| 用例 | 结果 | 证据 |
+|---|---|---|
+| 新增页初始：内容类型音乐、无合集 → 集序号输入框不存在 | ✅ | `contentType:"music", collectionId:null, episodeNo:null, hasNumberInput:false`；灰字提示 `未选择合集，不参与合集编号` |
+| 选「有声小说」→ 合集下拉只剩 2 个 audiobook 合集（无合集仍无输入框） | ✅ | `collectionOptions=["示例·有声小说甲","示例·有声小说乙"]`；`hasNumberInput:false`、`episodeNo:null` |
+| 选合集「示例·有声小说甲」→ 输入框出现且默认 `1` | ✅ | `collectionId:"900001", episodeNo:1, hasNumberInput:true, inputValue:"1"`；灰字提示变为「留空按排序位置自动编号」 |
+| 把集序号改为 5 | ✅ | 用户输入（原生 setter+input/change/blur 事件）→ `episodeNo:5, inputValue:"5"`（显示值与提交值一致） |
+| 点合集 clear 图标 → 输入框消失、不显示 1 | ✅ | hover 合并点击 clear 图标（w=25 可见）→ `collectionId:null, episodeNo:null, hasNumberInput:false, inputValue:null`，提示回到「未选择合集…」 |
+| 重新选合集后再切回「音乐」→ 组件消失 | ✅ | 重选 900001（`episodeNo:1`）→ 切「音乐」→ `contentType:"music", collectionId:null, episodeNo:null, hasNumberInput:false`（**不再出现被钳制的 1**） |
+| 无合集提交落库 `episode_no=NULL` | ✅ | UI 填 名称/作者/专辑 点击「提交」→ 跳回 `/admin/`；DB `QA2D2清空集序号｜music｜collection_id=NULL｜episode_no=NULL｜sort=520` |
+| 编辑回显（`/admin/add?id=2`，示例·有声小说甲第 1 集） | ✅ | `contentType:"audiobook"`、下拉文本「有声小说」、`collectionId:"900001"`、下拉文本「示例·有声小说甲」、`episodeNo:2`、`inputValue:"2"`、`durationSeconds:900`、`hasNumberInput:true` |
+| 有合集时集序号仍必须 ≥1 | ✅ | `el-input-number.__vue__.min === 1`；输入 `0` → 组件钳制回 `1`（`episodeNo:1, inputValue:"1"`）；接口侧 `{"collectionId":"900001","episodeNo":0}` → **400 `{"code":-1,"msg":"集序号不能小于1"}`** |
+| 编辑改集序号为 2 提交 | ✅ | 提交后跳 `/admin/`；DB `id=2｜audiobook｜collection_id=900001｜episode_no=2｜duration_seconds=900`（其它字段未被破坏）；`exceptions=[]` |
+
+**快速回归 / 脚本与文档迁移 ✅ PASS**
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| `mvn -q -DskipTests compile` / `package` | ✅ | PowerShell：`compile_exit=0`、`package_exit=0`、`target/woodwhales-music.jar` 存在 |
+| `bash -n doc/plan/verify_multi_audio.sh` | ✅ | 语法通过（`bash -n OK`）；`ad1d5d3` 对该脚本仅改 2 处用法注释（路径从 `scripts/` → `doc/plan/`），断言逻辑未变 |
+| 原位置 `scripts/` 已删 + 全仓无残留引用 | ✅ | `git show --stat ad1d5d3` 为 rename `scripts/verify_multi_audio.sh → doc/plan/verify_multi_audio.sh`；`ls scripts` 无该文件（仅剩 3 个其它脚本）；全仓 grep `scripts/verify_multi_audio` 仅命中 `doc/plan/backend-arch-design.md:901` 的一句**历史说明**（「原 `scripts/verify_multi_audio.sh`，后称至此处」）与本报告 §2/§3 的说明文字，无任何可执行引用 |
+| `git mv` 后 `--follow` 历史连续 | ✅ | 提交统计识别为重命名（similarity 97%） |
+| 设计文档 §2.3-2 / §6-5 已改为 `@TableLogic` 口径 | ✅ | `git show ad1d5d3 -- doc/plan/backend-arch-design.md`：§2.3 第 2 条改为「实现口径 = 新旧一致地『不展示』（修正，原表述…与实际不符）」；§6-5 改为「已按实测结论落定…`MusicInfo.status` 带 @TableLogic…」 |
+
+### 8.2 新发现问题 / 观察（均非阻断）
+
+- **未发现新缺陷**（无新增 P0/P1/P2）。
+- **观察 1（沿用既有语义，非缺陷；建议记入 API 使用说明）**：`MusicLinkServiceImpl.createOrUpdate` 的 `:67-70` 分支仍在——「不传 `linkList`（或传 `[]`）且库中已有链接」→ 会**逻辑删除**既有链接（实测 `music_info_link.status=2`、`music_info.link_status=0`）。即：**不传 `linkList` 的语义是「清空链接」而不是「忽略链接」**；本次修复的是「`linkList=null` 且库中无链接」的 NPE，不改变旧分支语义（旧代码同样如此）。`admin2/add.html` 始终发送全量 `linkList`，浏览器路径不受影响。若要更严谨可让 `null`（不修改链接）与 `[]`（清空链接）语义分开，P3 建议，不阻塞发布。
+- **观察 2（既有口径，未变）**：`exportMusic` 走 `listMusic()`（可播放过滤：`link_status=1` 且 `audioUrl` 非空），故 `totalCount=1864` 小于 `pageMusic` 的 `count=1867`（列表全量口径）；本轮未变，导出**未**加 contentType 过滤（符合要求）。
+- **观察 3**：`episodeCount` 统计口径 = 合集下未删除条目数（`@TableLogic` 排除 `status=2`），与 `pageCollection` 的 SQL 计数一致（3/2/1/0），一次 `in` 查询批量回填无 N+1；删除合集后其集在首页正确降级为 tracks（见 §8.1 D4）。
+- **观察 4**：D3 的 `contentType=""`（clearable 清空后的空串）依赖后端 `StringUtils.isNotBlank` 判定，实测不报错、恢复全量；`saveListState/restoreListState` 也已带 `contentType`（代码审查 + 刷新后筛选状态保持逻辑未单独断言）。
+
+### 8.3 复验环境清理确认
+
+| 资源 | 状态 |
+|---|---|
+| 临时容器 `qa-pg-p2fix`（55435 端口） | ✅ 已 `docker rm -f -v` 删除；`docker ps -a` 仅剩 dev 的 4 个容器（`woodwhales-music-postgres/minio/minio-init/app-1`，状态仍 `Up 3 days`，**未被触碰**） |
+| 应用实例（18090）与无头 Chrome（19223） | ✅ 进程已终止，端口探活 `listening=False`；临时 Chrome profile 进程残留 0 |
+| 临时文件（`%TEMP%` 下 `qa2-*`、`qa2_*`） | ✅ 全部删除（残留计数 0） |
+| 仓库 | ✅ 仅 `doc/plan/qa-verification-report.md` 为 modified（本次 §8 追加 + §1/§3/§4 状态同步），**未 commit**，其余无改动 |
+
+---
+
 ### 附：本次验证的实际命令/响应关键片段（供复核）
 
 ```text
@@ -335,5 +446,18 @@ tabs = [音乐(active), 有声小说, 电影音频]
 music: 单曲 · 1849 首 | gsep main | 音乐 · 1 张 | col-group 示例·音乐合集戊 共 2 首 [孤勇者 1:01, 关于郑州的记忆 2:05]
 disabled_row_visible(QA停用行) = false
 narrow(680px): boardW=578(85%), volumeDiv display=none, docScrollW=680=docClientW
+exceptions = []
+
+# 6) 复验（1451f11 / ad1d5d3，HEAD=ad1d5d3，临时库 open_music_qa2，18090，详见 §8）
+POST /admin/createOrUpdateMusic {"musicName":"QA2无linkList","artist":"QA2作者","album":"QA2专辑","sort":500,"contentType":"music","episodeNo":7}   # 不传 linkList
+  → 200 {"code":0,"msg":"操作成功","data":null}；DB: music|collection_id NULL|episode_no NULL|link_status 0|link_rows 0
+POST /admin/pageMusic {"contentType":"audiobook"} → count=5；{"contentType":"music"} → 1861；{"contentType":"podcast"} → count=0；无 contentType → 1867
+POST /admin/pageCollection {"page":1,"limit":20} → episodeCount: 900001=3, 900002=2, 900003=1, 900004=0
+UI(CDP 真实点击) index 筛选: 选项[音乐,有声小说,电影音频] → 选有声小说 total=5 全为 audiobook → +searchInfo"Someone" total=1 → 重置 total=1867 → 选电影 total=1 → 点 clear 图标 contentType="" total=1867
+UI add: 有声小说→合集[2]→选甲 episodeNo=1 输入框出现→改 5→点 clear 图标 episodeNo=null 输入框消失→重选再切音乐 输入框消失→提交 DB episode_no NULL
+UI add 编辑 id=2: 回显 audiobook|900001|episodeNo=2|90000ms→输入 0 被 :min=1 钳制回 1→改 2 提交 DB episode_no=2
+UI collection 删除确认: 3 集 → "删除后其下 3 个条目将变为未分组条目（不删除音频），确认删除合集「示例·有声小说甲」?"（取消不删）；0 集 → "该合集下暂无条目（0 个），确认删除合集「…」?"（确认后 total 4→3）；2 集 → 确认后 total 3→2，其 2 条进首页 tracks(250,3)
+### EDIT_回显(id=2): {"contentType":"audiobook","collectionId":"900001","episodeNo":2,"inputValue":"2","numberMin":1,"contentTypeText":"有声小说","collectionText":"示例·有声小说甲"}
+### D2_after_clear_collection: {"collectionId":null,"episodeNo":null,"hasNumberInput":false,"hintText":"集序号未选择合集，不参与合集编号 留空按排序位置自动编号"}
 exceptions = []
 ```
