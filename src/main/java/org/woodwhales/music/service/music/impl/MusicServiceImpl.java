@@ -329,15 +329,20 @@ public class MusicServiceImpl extends ServiceImpl<MusicInfoMapper, MusicInfo> {
 		if(CollectionUtils.isEmpty(musicInfoVoList)) {
 			return new MusicListInfo(size(musicInfoVoList), StringUtils.EMPTY, 50);
 		}
-		StringBuilder stringBuilder = new StringBuilder("| 序号 | 音乐名称 | 专辑 | 作者 |\n");
-		stringBuilder.append("| --- | ------ | ------ | --- |\n");
+		// 新增「内容类型」列（频道显示名）；行数仍为 size + 3（两行表头 + N 行 + 尾部换行的既有口径），
+		// listMusic() 的取数口径与排序不变
+		Map<String, String> codeToNameMap = audioContentTypeService.codeToNameMap();
+		StringBuilder stringBuilder = new StringBuilder("| 序号 | 音乐名称 | 专辑 | 作者 | 内容类型 |\n");
+		stringBuilder.append("| --- | ------ | ------ | --- | --- |\n");
 		Integer sequenceNo = 1;
 		for (MusicInfoVo musicInfoVo : musicInfoVoList) {
-			stringBuilder.append(String.format("| %d | %s | %s | %s |\n",
-								sequenceNo++,
-								StringUtils.isBlank(musicInfoVo.getTitle()) ? StringUtils.EMPTY : musicInfoVo.getTitle(),
-							  	StringUtils.isBlank(musicInfoVo.getAlbum()) ? StringUtils.EMPTY : musicInfoVo.getAlbum(),
-							  	StringUtils.isBlank(musicInfoVo.getArtist()) ? StringUtils.EMPTY : musicInfoVo.getArtist()));
+			String contentType = StringUtils.defaultIfBlank(musicInfoVo.getContentType(), AudioContentTypeEnum.DEFAULT_CODE);
+			stringBuilder.append(String.format("| %d | %s | %s | %s | %s |\n",
+									sequenceNo++,
+									StringUtils.isBlank(musicInfoVo.getTitle()) ? StringUtils.EMPTY : musicInfoVo.getTitle(),
+								  	StringUtils.isBlank(musicInfoVo.getAlbum()) ? StringUtils.EMPTY : musicInfoVo.getAlbum(),
+								  	StringUtils.isBlank(musicInfoVo.getArtist()) ? StringUtils.EMPTY : musicInfoVo.getArtist(),
+								  	codeToNameMap.getOrDefault(contentType, contentType)));
 		}
 		return new MusicListInfo(size(musicInfoVoList), stringBuilder.toString(), musicInfoVoList.size() + 3);
     }
