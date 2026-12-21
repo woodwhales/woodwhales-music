@@ -71,6 +71,30 @@ public class MusicInfo implements Serializable {
     private Integer linkStatus;
 
     /**
+     * 内容类型，对应 audio_content_type.code；存量数据统一回填为 music
+     */
+    @TableField(value = "content_type")
+    private String contentType;
+
+    /**
+     * 所属合集 id（audio_collection.id）；null 表示独立条目（首页「单曲」区）
+     */
+    @TableField(value = "collection_id")
+    private Long collectionId;
+
+    /**
+     * 合集内序号，1 起；仅 collectionId 非空时有意义
+     */
+    @TableField(value = "episode_no")
+    private Integer episodeNo;
+
+    /**
+     * 时长（秒）；null 表示未知，前端不展示时长
+     */
+    @TableField(value = "duration_seconds")
+    private Integer durationSeconds;
+
+    /**
      * 创建时间
      */
     @TableField(value = "gmt_created")
