@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import org.woodwhales.music.entity.MusicInfo;
 import org.woodwhales.music.entity.MusicInfoLink;
 import org.woodwhales.music.enums.MusicLinkSourceEnum;
 import org.woodwhales.music.enums.MusicLinkTypeEnum;
+import org.woodwhales.music.enums.StatusEnum;
 import org.woodwhales.music.mapper.MusicInfoLinkMapper;
 import org.woodwhales.music.model.MusicInfoLinkDetailVo;
 
@@ -59,6 +61,54 @@ public class MusicLinkServiceImpl extends ServiceImpl<MusicInfoLinkMapper, Music
             result.add(detailVo);
         }
         return result;
+    }
+
+    /**
+     * 只写入/更新「音频链接」（link_type=AUDIO_LINK、link_source=当前配置来源），
+     * 供后台合集详情页逐行维护音频链接使用，绝不会影响封面 link。
+     * <p>
+     * 注意：不走 {@link #createOrUpdate(MusicInfo, List)}，因为该方法在入参为空列表时
+     * 会删除该 musicId 下全部链接（含封面），不适合这里「只改音频链接」的场景。
+     *
+     * @param musicId  音频 id
+     * @param audioUrl 音频链接（trim 后非空才写入）
+     */
+    public void saveOrUpdateAudioLink(Long musicId, String audioUrl) {
+        if (Objects.isNull(musicId) || StringUtils.isBlank(audioUrl)) {
+            return;
+        }
+        Integer linkSource = appConfig.getMusicLinkSourceEnum().getCode();
+        MusicInfoLink audioLink = this.getOne(Wrappers.<MusicInfoLink>lambdaQuery()
+                .eq(MusicInfoLink::getMusicId, musicId)
+                .eq(MusicInfoLink::getLinkSource, linkSource)
+                .eq(MusicInfoLink::getLinkType, MusicLinkTypeEnum.AUDIO_LINK.getCode()), false);
+        Date now = new Date();
+        if (Objects.isNull(audioLink)) {
+            audioLink = new MusicInfoLink();
+            audioLink.setMusicId(musicId);
+            audioLink.setLinkSource(linkSource);
+            audioLink.setLinkType(MusicLinkTypeEnum.AUDIO_LINK.getCode());
+            audioLink.setStatus(StatusEnum.DEFAULT.code);
+            audioLink.setGmtCreated(now);
+        }
+        audioLink.setLinkUrl(StringUtils.trim(audioUrl));
+        audioLink.setGmtModified(now);
+        this.saveOrUpdate(audioLink);
+    }
+
+    /**
+     * 只删除「音频链接」（link_type=AUDIO_LINK、link_source=当前配置来源），封面 link 保留。
+     *
+     * @param musicId 音频 id
+     */
+    public void removeAudioLink(Long musicId) {
+        if (Objects.isNull(musicId)) {
+            return;
+        }
+        this.remove(Wrappers.<MusicInfoLink>lambdaQuery()
+                .eq(MusicInfoLink::getMusicId, musicId)
+                .eq(MusicInfoLink::getLinkSource, appConfig.getMusicLinkSourceEnum().getCode())
+                .eq(MusicInfoLink::getLinkType, MusicLinkTypeEnum.AUDIO_LINK.getCode()));
     }
 
     public void createOrUpdate(MusicInfo music, List<MusicInfoLinkDetailVo> linkList) {

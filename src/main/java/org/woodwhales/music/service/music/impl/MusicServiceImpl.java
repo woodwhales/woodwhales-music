@@ -293,6 +293,47 @@ public class MusicServiceImpl extends ServiceImpl<MusicInfoMapper, MusicInfo> {
 		return LayuiPageVO.build(pageResult, musicInfo -> this.convertSimpleInfo(musicInfo, musicInfoLinkContext), MusicSimpleInfo::compare);
 	}
 
+	/**
+	 * 批量把条目行转成后台列表用的 {@link MusicSimpleInfo}（回填 audioUrl/coverUrl/linked/标签/频道名）。
+	 * <p>
+	 * 供「合集详情音频列表」「未归集的音频」等后台接口复用同一份转换口径，避免各处重复拼装。
+	 *
+	 * @param musicInfoList 条目行，可为空
+	 * @return 转换结果，不返回 null
+	 */
+	public List<MusicSimpleInfo> convertSimpleInfoList(List<MusicInfo> musicInfoList) {
+		List<MusicSimpleInfo> result = new ArrayList<>();
+		if (CollectionUtils.isEmpty(musicInfoList)) {
+			return result;
+		}
+		MusicInfoLinkContext musicInfoLinkContext = new MusicInfoLinkContext(musicInfoList);
+		for (MusicInfo musicInfo : musicInfoList) {
+			result.add(this.convertSimpleInfo(musicInfo, musicInfoLinkContext));
+		}
+		return result;
+	}
+
+	/**
+	 * 查询某个合集下的存活音频列表（后台合集详情/编辑页回显使用）。
+	 * <p>
+	 * 排序：episode_no asc（PostgreSQL 中 asc 默认 nulls last）、sort asc、id asc；
+	 * 每条都回填 audioUrl / coverUrl / linked / durationSeconds / episodeNo / collectionId。
+	 *
+	 * @param collectionId 合集 id，为空返回空列表
+	 * @return 音频列表，不返回 null
+	 */
+	public List<MusicSimpleInfo> listCollectionEpisodes(Long collectionId) {
+		if (Objects.isNull(collectionId)) {
+			return new ArrayList<>();
+		}
+		List<MusicInfo> musicInfoList = musicInfoMapper.selectList(Wrappers.<MusicInfo>lambdaQuery()
+				.eq(MusicInfo::getCollectionId, collectionId)
+				.orderByAsc(MusicInfo::getEpisodeNo)
+				.orderByAsc(MusicInfo::getSort)
+				.orderByAsc(MusicInfo::getId));
+		return this.convertSimpleInfoList(musicInfoList);
+	}
+
 	public MusicDetailInfo getMusicDetailInfoById(Long id) {
 		MusicInfo musicInfo = getMusicById(id);
 		if(Objects.isNull(musicInfo)) {

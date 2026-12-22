@@ -95,6 +95,9 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 		LambdaQueryWrapper<AudioCollection> wrapper = Wrappers.lambdaQuery();
 		wrapper.eq(StringUtils.isNotBlank(param.getContentType()),
 				AudioCollection::getContentType, StringUtils.trim(param.getContentType()));
+		// 合集名称关键字（可空）：trim 后非空才生效，like 模糊匹配 title
+		wrapper.like(StringUtils.isNotBlank(param.getKeyword()),
+				AudioCollection::getTitle, StringUtils.trim(param.getKeyword()));
 		wrapper.orderByAsc(AudioCollection::getSort)
 				.orderByDesc(AudioCollection::getId);
 		IPage<AudioCollection> pageResult = this.page(page, wrapper);
@@ -164,6 +167,14 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 			throw new BusinessException("内容类型不合法：" + contentType);
 		}
 
+		// 更新时不允许更换所属频道（其下音频的 content_type 与合集绑定，改频道会破坏引用一致性）
+		if (Objects.nonNull(body.getId())) {
+			AudioCollection origin = this.getDetail(body.getId());
+			if (!StringUtils.equals(origin.getContentType(), contentType)) {
+				throw new BusinessException("合集不支持更换所属频道");
+			}
+		}
+
 		// 同频道同名存活合集查重（部分唯一索引 uk_audio_collection_type_title_alive 兜底）
 		AudioCollection exist = this.getOne(Wrappers.<AudioCollection>lambdaQuery()
 				.eq(AudioCollection::getContentType, contentType)
@@ -201,7 +212,12 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 	}
 
 	/**
-	 * 逻辑删除合集（status=2）；其下 music_info 行不动，首页自动降级为未分组条目
+	 * 逻辑删除合集（status=2），并在同一事务里释放其下条目：
+	 * {@code collection_id} 置空、{@code episode_no} 置空（音频本体不删除），
+	 * 这些条目随即出现在后台「未归集的音频」区块，前台不再展示该合集。
+	 * <p>
+	 * 注意：必须用 lambdaUpdate().set(..., null) 显式置空，
+	 * 用实体 + updateById 会因 MyBatis-Plus 默认忽略 null 字段而置空失败。
 	 *
 	 * @param id 合集 id
 	 * @return true-删除成功；合集不存在返回 false
@@ -214,7 +230,25 @@ public class AudioCollectionService extends ServiceImpl<AudioCollectionMapper, A
 		if (Objects.isNull(audioCollection)) {
 			return false;
 		}
+		this.releaseEpisodes(id);
 		return this.removeById(id);
+	}
+
+	/**
+	 * 释放合集下的存活条目：collection_id / episode_no 置空，gmt_modified 更新为当前时间。
+	 *
+	 * @param collectionId 合集 id
+	 * @return 被释放的条目数
+	 */
+	public int releaseEpisodes(Long collectionId) {
+		if (Objects.isNull(collectionId)) {
+			return 0;
+		}
+		return musicInfoMapper.update(null, Wrappers.<MusicInfo>lambdaUpdate()
+				.set(MusicInfo::getCollectionId, null)
+				.set(MusicInfo::getEpisodeNo, null)
+				.set(MusicInfo::getGmtModified, Date.from(Instant.now()))
+				.eq(MusicInfo::getCollectionId, collectionId));
 	}
 
 }

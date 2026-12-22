@@ -18,4 +18,9 @@ public class PageCollectionQueryRequestParam extends PageQueryParam {
 	 */
 	private String contentType;
 
+	/**
+	 * 合集名称关键字，可空；trim 后非空才生效（like 模糊匹配 title）
+	 */
+	private String keyword;
+
 }
