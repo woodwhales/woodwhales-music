@@ -121,16 +121,26 @@ public class AdminViewController {
     }
 
     /**
-     * 合集管理页：/admin/collection
+     * 合集详情 / 新增合集页：/admin/collection（同页两模式）
+     * <ul>
+     *     <li>{@code /admin/collection?contentType=audiobook} —— 新增合集（频道由 query 指定）</li>
+     *     <li>{@code /admin/collection?id=123} —— 编辑合集（前端按 id 调 detailCollectionWithEpisodes 回显）</li>
+     * </ul>
      *
-     * @param model 视图模型
-     * @return admin2/collection 视图
+     * @param id          合集 id，可空
+     * @param contentType 频道 code（新增模式），可空
+     * @param model       视图模型
+     * @return admin2/collection-detail 视图
      */
     @GetMapping({"collection"})
-    public String collection(Model model) {
+    public String collection(@RequestParam(required = false) Long id,
+                             @RequestParam(required = false) String contentType,
+                             Model model) {
         addContentTypes(model);
         SysConfigService.addMusicSiteWithoutRecordVisits(model);
-        return "admin2/collection";
+        model.addAttribute("id", id);
+        model.addAttribute("contentType", contentType);
+        return "admin2/collection-detail";
     }
 
     @GetMapping({"export"})
@@ -169,7 +179,7 @@ public class AdminViewController {
     }
 
     /**
-     * 频道字典（下拉选项）：让后台列表页的「内容类型」筛选、合集管理页、音乐表单共用同一份启用字典。
+     * 频道字典（下拉选项）：让后台首页频道 Tab 条、合集详情页面包屑、音乐表单共用同一份启用字典。
      *
      * @param model 视图模型
      */

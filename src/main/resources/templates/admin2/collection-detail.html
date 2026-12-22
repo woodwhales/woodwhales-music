@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>woodwhales-music</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="stylesheet" th:href="@{/webjars/element-ui/lib/theme-chalk/index.css}">
+    <script th:src="@{/webjars/vue/dist/vue.js}"></script>
+    <script th:src="@{/webjars/element-ui/lib/index.js}"></script>
+    <script type="text/javascript" th:src="@{/webjars/axios/dist/axios.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/admin-css.css}"/>
+    <link rel="stylesheet" th:href="@{/css/admin-audio.css}"/>
+    <script th:src="@{/js/admin-audio.js}"></script>
+</head>
+<body>
+<div id="app">
+    <div class="wrap">
+        <div th:replace="~{admin2/header::header}"></div>
+
+        <!-- 面包屑：{频道名} / 新增合集 | 编辑合集「X」 -->
+        <div class="crumbs">
+            <span class="crumb-link" role="link" tabindex="0" title="返回合集列表"
+                  @click="backToList" @keyup.enter="backToList">{{ channel ? channel.name : '合集列表' }}</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-cur">{{ crumbCurrent }}</span>
+            <button type="button" class="btn btn-success mini crumb-back" @click="backToList">
+                <span v-html="IC.back"></span>返回列表
+            </button>
+        </div>
+
+        <!-- 频道缺失 / 合集不存在等致命提示 -->
+        <div class="panel pad" v-if="fatal">
+            <div class="empty">
+                <div class="empty-ic" v-html="IC.empty"></div>
+                <div class="empty-title">无法打开合集编辑页</div>
+                <div class="empty-desc">{{ fatal }}</div>
+                <div class="empty-actions">
+                    <button type="button" class="btn btn-primary mini" @click="backToList">返回列表</button>
+                </div>
+            </div>
+        </div>
+
+        <template v-else>
+            <!-- ==================== 基本信息 ==================== -->
+            <div class="panel pad" v-loading="loading">
+                <div class="form-grid">
+                    <div class="fg-item">
+                        <label class="fg-label" for="edTitle"><i class="req">*</i>合集名称</label>
+                        <div class="fg-ctrl">
+                            <input class="inp w-full" :class="{ 'is-error': titleErr }" id="edTitle" maxlength="60"
+                                   placeholder="如：三体（书名号自行填写）" v-model="form.title" autocomplete="off">
+                            <div class="f-err">{{ titleErr }}</div>
+                            <div class="f-hint">同一频道下合集名称不可重复</div>
+                        </div>
+                    </div>
+                    <div class="fg-item">
+                        <label class="fg-label" for="edSort">排序</label>
+                        <div class="fg-ctrl">
+                            <input class="inp w-sm" :class="{ 'is-error': sortErr }" id="edSort" type="number" min="0"
+                                   step="1" placeholder="留空顺延" v-model="form.sort" autocomplete="off">
+                            <div class="f-err">{{ sortErr }}</div>
+                            <div class="f-hint">数字越小越靠前（同序按创建先后）；留空则由系统取当前最大排序 + 1</div>
+                        </div>
+                    </div>
+                    <div class="fg-item">
+                        <label class="fg-label">所属频道</label>
+                        <div class="fg-ctrl">
+                            <span class="ro-box" style="width: auto; max-width: 100%">
+                                {{ channel ? (channel.name + '（单集量词：' + channel.episodeUnit + ' / 合集量词：' + channel.collectionUnit + '）') : '--' }}
+                            </span>
+                            <div class="f-hint">合集创建后不支持更换频道；量词随频道配置变化</div>
+                        </div>
+                    </div>
+                    <div class="fg-item" v-if="mode === 'edit'">
+                        <label class="fg-label">更新时间</label>
+                        <div class="fg-ctrl">
+                            <span class="ro-text">{{ form.updatedAt || '--' }}　保存后自动更新</span>
+                        </div>
+                    </div>
+                    <div class="fg-item fg-full">
+                        <label class="fg-label">封面 / 简介</label>
+                        <div class="fg-ctrl">
+                            <div class="p1-box">P1 预留字段，本期不录入 · 前台合集封面优先级：合集封面（cover_url）→ 首条音频封面 → 合集名首字色块</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 音频列表 ==================== -->
+            <div class="panel pad" style="margin-top: 14px">
+                <div class="sec-head">
+                    <div class="sec-title">
+                        音频列表（共 {{ rows.length }} {{ epUnit }}）
+                        <span class="unit">按列表顺序从第 1 {{ epUnit }}顺延编号</span>
+                    </div>
+                    <div class="sec-actions">
+                        <button type="button" class="btn btn-primary mini" @click="addRow">
+                            <span v-html="IC.plus"></span>添加音频
+                        </button>
+                        <button type="button" class="btn mini" @click="openPick">
+                            <span v-html="IC.folder"></span>从已有音频选择
+                        </button>
+                    </div>
+                </div>
+                <div class="sec-sub">
+                    每行「标题」与「音频」至少填写一项；可连续点击「＋ 添加音频」追加多行（{{ epUnit }}序号自动顺延），填完后点底部「保存合集」一次保存。
+                </div>
+
+                <!-- 空态 -->
+                <div class="empty empty-box" v-if="rows.length === 0">
+                    <div class="empty-ic" v-html="IC.empty"></div>
+                    <div class="empty-title">还没有音频</div>
+                    <div class="empty-desc">
+                        点击「＋ 添加音频」逐条填写，或「从已有音频选择」把本频道其它合集 / 未归集的音频加入进来；也可以先保存空合集（共 0 {{
+                        epUnit }}），之后再回来添加。
+                    </div>
+                    <div class="empty-actions">
+                        <button type="button" class="btn btn-primary mini" @click="addRow">
+                            <span v-html="IC.plus"></span>添加音频
+                        </button>
+                        <button type="button" class="btn mini" @click="openPick">
+                            <span v-html="IC.folder"></span>从已有音频选择
+                        </button>
+                    </div>
+                </div>
+
+                <div class="tbl-wrap" v-else>
+                    <table class="tbl tbl-ed">
+                        <colgroup>
+                            <col style="width:50px">
+                            <col>
+                            <col style="width:120px">
+                            <col style="width:152px">
+                            <col>
+                            <col style="width:134px">
+                        </colgroup>
+                        <thead>
+                        <tr>
+                            <th class="c">{{ epUnit }}序号</th>
+                            <th>标题</th>
+                            <th>作者 / 演播者</th>
+                            <th>时长</th>
+                            <th>音频链接 / 文件</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <template v-for="(row, index) in rows">
+                            <tr class="ed-row" :key="'row-' + row.key">
+                                <td class="c num strong">{{ index + 1 }}</td>
+                                <td>
+                                    <div class="ttl-cell">
+                                        <input class="inp cell-inp" :class="{ 'is-error': row.err }"
+                                               :placeholder="'标题，如：第 ' + (index + 1) + ' ' + epUnit"
+                                               :aria-label="'第 ' + (index + 1) + ' 条标题'"
+                                               v-model="row.title" autocomplete="off">
+                                        <span v-if="row.from" class="tag ed-src"
+                                              :class="row.from.kind === 'orphan' ? 'tag-warning' : 'tag-primary'"
+                                              :title="row.from.label">
+                                            {{ row.from.kind === 'orphan' ? '来自未归集' : '来自其它合集' }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <input class="inp cell-inp" placeholder="作者 / 演播者"
+                                           :aria-label="'第 ' + (index + 1) + ' 条作者'"
+                                           v-model="row.artist" autocomplete="off">
+                                </td>
+                                <td>
+                                    <div class="dur-edit">
+                                        <input class="inp cell-inp" :class="{ 'is-error': row.err }" placeholder="mm:ss"
+                                               :aria-label="'第 ' + (index + 1) + ' 条时长'"
+                                               v-model="row.durRaw" autocomplete="off" @blur="onDurBlur(row)">
+                                        <button type="button" class="btn btn-primary xs"
+                                                title="按音频链接读取时长（浏览器读取音频元数据，5 秒超时）"
+                                                :disabled="row.durLoading" @click="readDuration(row)">
+                                            {{ row.durLoading ? '读取中…' : '读取时长' }}
+                                        </button>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="audio-edit">
+                                        <input class="inp cell-inp" :class="{ 'is-error': row.err }"
+                                               placeholder="音频链接 / 文件名"
+                                               :aria-label="'第 ' + (index + 1) + ' 条音频'"
+                                               v-model="row.audioUrl" autocomplete="off">
+                                        <button type="button" class="btn xs" disabled title="P1 支持上传">
+                                            选择文件
+                                        </button>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="ep-ops">
+                                        <button type="button" class="btn-icon" title="上移" :disabled="index === 0"
+                                                @click="moveRow(index, -1)">
+                                            <span v-html="IC.up"></span>
+                                        </button>
+                                        <button type="button" class="btn-icon" title="下移"
+                                                :disabled="index === rows.length - 1" @click="moveRow(index, 1)">
+                                            <span v-html="IC.down"></span>
+                                        </button>
+                                        <button type="button" class="btn-icon danger" title="删除本行"
+                                                @click="removeRow(index)">
+                                            <span v-html="IC.trash"></span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr class="erow-err" v-if="row.err" :key="'err-' + row.key">
+                                <td colspan="6">
+                                    <span class="cell-err">
+                                        <span v-html="IC.warnSm"></span><span>{{ row.err }}</span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="ed-foot">
+                    <button type="button" class="btn btn-primary" :disabled="saving" @click="save">保存合集</button>
+                    <button type="button" class="btn" @click="backToList">取消</button>
+                    <span class="ed-foot-hint" v-if="mode === 'edit'">
+                        保存后回到「{{ channel ? channel.name : '' }}」合集列表，现有音频的{{ epUnit }}序号按当前列表顺序重新编号。
+                    </span>
+                    <span class="ed-foot-hint" v-else>
+                        保存后回到「{{ channel ? channel.name : '' }}」合集列表，新合集的{{ epUnit }}数等于上方音频条数。
+                    </span>
+                </div>
+            </div>
+        </template>
+
+        <div th:replace="~{admin2/admin-foot::admin-foot}"></div>
+    </div>
+
+    <!-- ==================== 从已有音频选择 ==================== -->
+    <div class="dlg-mask" v-if="pick.visible" @click.self="closePick">
+        <div class="dlg w680" role="dialog" aria-modal="true" aria-label="从已有音频选择">
+            <div class="dlg-head">
+                <span class="dlg-title">从已有音频选择</span>
+                <button type="button" class="dlg-close" title="关闭" aria-label="关闭" @click="closePick">
+                    <span v-html="IC.close"></span>
+                </button>
+            </div>
+            <div class="dlg-body">
+                <div class="dlg-sub">
+                    从「{{ channel ? channel.name : '' }}」频道已有的音频中勾选（未归集的音频，或其它合集里的音频）。确定后追加到当前音频列表末尾并自动顺延{{ epUnit }}序号；来自其它合集的音频会在保存合集时移入本合集。
+                </div>
+                <div class="pick-search">
+                    <input class="inp" placeholder="搜索标题 / 作者 / 来源" v-model="pick.q" autocomplete="off">
+                    <span class="f-hint" style="padding-top: 0">可选 {{ pickCandidates.length }} 条 · 已选 {{ pickSelCount }} 条</span>
+                </div>
+                <div class="pick-list">
+                    <div class="pick-empty" v-if="pick.loading">候选音频加载中…</div>
+                    <div class="pick-empty" v-else-if="pickFiltered.length === 0">
+                        <template v-if="pickCandidates.length > 0">
+                            没有标题 / 作者 / 来源包含「{{ pick.q }}」的音频
+                        </template>
+                        <template v-else>
+                            当前频道没有其它可选的音频：其它合集为空，或没有未归集的音频。
+                        </template>
+                    </div>
+                    <table class="tbl tbl-pick" v-else>
+                        <thead>
+                        <tr>
+                            <th class="c" style="width:38px">
+                                <input type="checkbox" class="chk" aria-label="全选当前列表"
+                                       :checked="isAllPicked" @click="toggleAll($event.target.checked)">
+                            </th>
+                            <th>标题</th>
+                            <th style="width:96px">作者/演播者</th>
+                            <th class="c" style="width:58px">时长</th>
+                            <th style="width:156px">来源</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr v-for="item in pickFiltered" :key="item.id">
+                            <td class="c">
+                                <input type="checkbox" class="chk" :aria-label="'选择 ' + item.title"
+                                       :checked="!!pick.sel[item.id]" @click="togglePick(item.id, $event.target.checked)">
+                            </td>
+                            <td><span class="strong">{{ item.title }}</span></td>
+                            <td>
+                                <span v-if="item.artist">{{ item.artist }}</span>
+                                <span class="muted" v-else>—</span>
+                            </td>
+                            <td class="c num" :class="{ muted: item.durationSeconds === null || item.durationSeconds === undefined }">
+                                {{ formatDuration(item.durationSeconds) }}
+                            </td>
+                            <td>
+                                <span class="tag tag-warning" v-if="!item.collectionId">未归集</span>
+                                <span class="tag tag-primary" v-else>合集「{{ item.collectionTitle || '未知合集' }}」</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="dlg-foot">
+                <span class="pick-foot-info">点「确定加入」后先进入列表，点「保存合集」才生效</span>
+                <button type="button" class="btn" @click="closePick">取消</button>
+                <button type="button" class="btn btn-primary" :disabled="pickSelCount === 0" @click="confirmPick">
+                    确定加入{{ pickSelCount > 0 ? '（' + pickSelCount + '）' : '' }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<th:block th:replace="~{admin2/header::headerScript}"></th:block>
+<script type="text/javascript" th:inline="javascript">
+    /* 合集 id（有值=编辑模式）、频道 code（新增模式由列表页 query 传入）、频道字典 */
+    var PAGE_ID = [[${id}]];
+    var PAGE_CONTENT_TYPE = [[${contentType}]];
+    var INIT_CONTENT_TYPES = [[${contentTypes}]];
+
+    function normalizeChannel(item) {
+        return {
+            id: item.id === null || item.id === undefined ? null : String(item.id),
+            code: item.code,
+            name: item.name,
+            episodeUnit: item.episodeUnit,
+            collectionUnit: item.collectionUnit,
+            sort: item.sort === null || item.sort === undefined ? 0 : item.sort
+        };
+    }
+
+    new Vue({
+        el: '#app',
+        data: function () {
+            return {
+                IC: AdminAudio.IC,
+                channels: (INIT_CONTENT_TYPES || []).map(normalizeChannel),
+                mode: PAGE_ID === null || PAGE_ID === undefined || PAGE_ID === '' ? 'create' : 'edit',
+                collId: PAGE_ID === null || PAGE_ID === undefined ? null : String(PAGE_ID),
+                channelCode: PAGE_CONTENT_TYPE === null || PAGE_CONTENT_TYPE === undefined ? '' : String(PAGE_CONTENT_TYPE).trim(),
+                fatal: '',
+                loading: false,
+                form: { title: '', sort: '', updatedAt: '' },
+                titleErr: '',
+                sortErr: '',
+                rows: [],
+                rowSeq: 0,
+                saving: false,
+                pick: { visible: false, loading: false, q: '', all: [], sel: {} }
+            }
+        },
+        computed: {
+            channel: function () {
+                for (var i = 0; i < this.channels.length; i++) {
+                    if (this.channels[i].code === this.channelCode) {
+                        return this.channels[i];
+                    }
+                }
+                return null;
+            },
+            epUnit: function () {
+                return this.channel ? this.channel.episodeUnit : '集';
+            },
+            crumbCurrent: function () {
+                if (this.mode === 'create') {
+                    return '新增合集';
+                }
+                var title = String(this.form.title || '').trim();
+                return '编辑合集「' + (title || '未命名合集') + '」';
+            },
+            /* 「从已有音频选择」候选：排除当前列表已有 id 与本合集下的音频 */
+            pickCandidates: function () {
+                var self = this;
+                var inRows = {};
+                this.rows.forEach(function (row) {
+                    if (row.id) {
+                        inRows[String(row.id)] = true;
+                    }
+                });
+                var result = [];
+                this.pick.all.forEach(function (item) {
+                    var id = String(item.id);
+                    if (inRows[id]) {
+                        return;
+                    }
+                    if (self.mode === 'edit' && item.collectionId && String(item.collectionId) === String(self.collId)) {
+                        return;
+                    }
+                    result.push(item);
+                });
+                return result;
+            },
+            pickFiltered: function () {
+                var q = String(this.pick.q || '').trim().toLowerCase();
+                if (!q) {
+                    return this.pickCandidates;
+                }
+                return this.pickCandidates.filter(function (item) {
+                    var source = item.collectionId
+                        ? '合集「' + (item.collectionTitle || '未知合集') + '」'
+                        : '未归集';
+                    return ((item.title || '') + ' ' + (item.artist || '') + ' ' + source).toLowerCase().indexOf(q) >= 0;
+                });
+            },
+            pickSelCount: function () {
+                var self = this;
+                var count = 0;
+                this.pickCandidates.forEach(function (item) {
+                    if (self.pick.sel[String(item.id)]) {
+                        count++;
+                    }
+                });
+                return count;
+            },
+            isAllPicked: function () {
+                var self = this;
+                var list = this.pickFiltered;
+                if (list.length === 0) {
+                    return false;
+                }
+                return list.every(function (item) {
+                    return !!self.pick.sel[String(item.id)];
+                });
+            }
+        },
+        mounted: function () {
+            if (this.mode === 'edit') {
+                if (!this.collId) {
+                    this.fatal = '缺少合集 id，无法加载合集详情。';
+                    return;
+                }
+                this.loadDetail();
+                return;
+            }
+            if (!this.channelCode || !this.channel) {
+                this.fatal = '未指定所属频道或频道不存在，请从频道 Tab 进入「新增合集」。';
+            }
+        },
+        methods: {
+            /* ==================== 工具 ==================== */
+            formatDuration: function (seconds) {
+                return AdminAudio.fmtDur(seconds);
+            },
+            /* ==================== 加载 ==================== */
+            loadDetail: function () {
+                var self = this;
+                this.loading = true;
+                axios.post('./detailCollectionWithEpisodes', { id: this.collId })
+                    .then(function (response) {
+                        var data = response.data.data || {};
+                        var collection = data.collection || {};
+                        self.channelCode = collection.contentType || '';
+                        self.form.title = collection.title || '';
+                        self.form.sort = collection.sort === null || collection.sort === undefined ? '' : collection.sort;
+                        self.form.updatedAt = collection.gmtModified || '';
+                        var episodes = data.episodes || [];
+                        self.rows = episodes.map(function (episode) {
+                            return self.buildRow(episode);
+                        });
+                        self.loading = false;
+                        if (!self.channel) {
+                            self.fatal = '该合集所属频道不存在或已删除，无法编辑。';
+                        }
+                    })
+                    .catch(function (error) {
+                        self.loading = false;
+                        /* 后端业务文案（如「合集不存在或已删除」）已由全局拦截器提示 */
+                        self.fatal = (error && error.data && error.data.msg) ? error.data.msg : '合集不存在或已删除。';
+                    });
+            },
+            buildRow: function (source) {
+                this.rowSeq = this.rowSeq + 1;
+                var hasDuration = source.durationSeconds !== null && source.durationSeconds !== undefined && source.durationSeconds !== '';
+                return {
+                    key: 'k' + this.rowSeq,
+                    id: source.id === null || source.id === undefined ? null : String(source.id),
+                    title: source.title || '',
+                    artist: source.artist || '',
+                    durRaw: hasDuration ? AdminAudio.fmtDur(source.durationSeconds) : '',
+                    audioUrl: source.audioUrl || '',
+                    from: null,
+                    err: '',
+                    durLoading: false
+                };
+            },
+            newBlankRow: function () {
+                this.rowSeq = this.rowSeq + 1;
+                return {
+                    key: 'k' + this.rowSeq,
+                    id: null,
+                    title: '',
+                    artist: '',
+                    durRaw: '',
+                    audioUrl: '',
+                    from: null,
+                    err: '',
+                    durLoading: false
+                };
+            },
+            /* ==================== 音频行操作 ==================== */
+            addRow: function () {
+                this.rows.push(this.newBlankRow());
+            },
+            removeRow: function (index) {
+                if (index < 0 || index >= this.rows.length) {
+                    return;
+                }
+                this.rows.splice(index, 1);
+            },
+            moveRow: function (index, delta) {
+                var target = index + delta;
+                if (index < 0 || index >= this.rows.length || target < 0 || target >= this.rows.length) {
+                    return;
+                }
+                var moved = this.rows.splice(index, 1)[0];
+                this.rows.splice(target, 0, moved);
+            },
+            onDurBlur: function (row) {
+                var parsed = AdminAudio.parseDur(row.durRaw);
+                if (parsed.ok && parsed.val !== null) {
+                    row.durRaw = AdminAudio.fmtDur(parsed.val);
+                }
+            },
+            readDuration: function (row) {
+                var url = String(row.audioUrl || '').trim();
+                if (!url) {
+                    this.$message.warning('请先填写音频链接，再读取时长');
+                    return;
+                }
+                if (row.durLoading) {
+                    return;
+                }
+                var self = this;
+                row.durLoading = true;
+                var settled = false;
+                var timer = null;
+                var audio = new Audio();
+                var cleanup = function () {
+                    try {
+                        audio.removeAttribute('src');
+                        audio.load();
+                    } catch (e) {
+                        /* 忽略清理异常 */
+                    }
+                };
+                var succeed = function (seconds) {
+                    if (settled) {
+                        return;
+                    }
+                    settled = true;
+                    if (timer) {
+                        clearTimeout(timer);
+                    }
+                    var value = Math.max(0, Math.round(seconds));
+                    row.durRaw = AdminAudio.fmtDur(value);
+                    row.err = '';
+                    row.durLoading = false;
+                    self.$message.success('已读取时长：' + value + ' 秒');
+                    cleanup();
+                };
+                var fail = function () {
+                    if (settled) {
+                        return;
+                    }
+                    settled = true;
+                    if (timer) {
+                        clearTimeout(timer);
+                    }
+                    row.durLoading = false;
+                    self.$message.warning('无法读取时长，请手动填写');
+                    cleanup();
+                };
+                audio.addEventListener('loadedmetadata', function () {
+                    var duration = Number(audio.duration);
+                    if (!isFinite(duration) || isNaN(duration) || duration <= 0) {
+                        fail();
+                    } else {
+                        succeed(duration);
+                    }
+                });
+                audio.addEventListener('error', fail);
+                timer = setTimeout(fail, 5000);
+                try {
+                    audio.preload = 'metadata';
+                    audio.src = url;
+                } catch (e) {
+                    fail();
+                }
+            },
+            /* ==================== 校验 ==================== */
+            validateRow: function (row) {
+                var title = String(row.title || '').trim();
+                var audio = String(row.audioUrl || '').trim();
+                var durRaw = String(row.durRaw || '').trim();
+                if (!title && !audio) {
+                    return '标题与音频至少填写一项';
+                }
+                if (durRaw !== '' && !AdminAudio.parseDur(durRaw).ok) {
+                    return '时长格式应为 mm:ss（如 03:20）或 300（秒）';
+                }
+                return '';
+            },
+            validateForm: function () {
+                this.titleErr = '';
+                this.sortErr = '';
+                var title = String(this.form.title || '').trim();
+                if (!title) {
+                    this.titleErr = '请输入合集名称';
+                } else if (title.length > 60) {
+                    this.titleErr = '合集名称不能超过 60 个字';
+                }
+                var sortRaw = String(this.form.sort == null ? '' : this.form.sort).trim();
+                if (sortRaw !== '') {
+                    var sortValue = Number(sortRaw);
+                    if (!isFinite(sortValue) || sortValue % 1 !== 0 || sortValue < 0) {
+                        this.sortErr = '排序应为不小于 0 的整数';
+                    }
+                }
+                var hasRowError = false;
+                this.rows.forEach(function (row) {
+                    var message = this.validateRow(row);
+                    row.err = message;
+                    if (message) {
+                        hasRowError = true;
+                    }
+                }, this);
+                if (hasRowError) {
+                    this.$message.warning('请先修正音频列表中标红的行，再保存合集');
+                }
+                return !this.titleErr && !this.sortErr && !hasRowError;
+            },
+            /* ==================== 保存 / 返回 ==================== */
+            save: function () {
+                if (this.saving) {
+                    return;
+                }
+                if (!this.validateForm()) {
+                    return;
+                }
+                var sortRaw = String(this.form.sort == null ? '' : this.form.sort).trim();
+                var payload = {
+                    id: this.mode === 'edit' ? this.collId : null,
+                    contentType: this.channelCode,
+                    title: String(this.form.title || '').trim(),
+                    sort: sortRaw === '' ? null : Number(sortRaw),
+                    episodes: this.rows.map(function (row) {
+                        var parsed = AdminAudio.parseDur(row.durRaw);
+                        return {
+                            id: row.id || null,
+                            title: String(row.title || '').trim(),
+                            artist: String(row.artist || '').trim(),
+                            durationSeconds: parsed.ok ? parsed.val : null,
+                            audioUrl: String(row.audioUrl || '').trim()
+                        };
+                    })
+                };
+                var self = this;
+                this.saving = true;
+                axios.post('./saveCollectionWithEpisodes', payload)
+                    .then(function (response) {
+                        self.$message.success(response.data.msg || '操作成功');
+                        self.backToList();
+                    })
+                    .catch(function () {
+                        /* 业务错误（重名、跨频道音频等）已由全局拦截器提示 */
+                    })
+                    .then(function () {
+                        self.saving = false;
+                    });
+            },
+            backToList: function () {
+                location.href = './';
+            },
+            /* ==================== 从已有音频选择 ==================== */
+            openPick: function () {
+                if (!this.channelCode) {
+                    this.$message.warning('未指定所属频道，无法选择已有音频');
+                    return;
+                }
+                this.pick = { visible: true, loading: true, q: '', all: [], sel: {} };
+                this.loadPickable();
+            },
+            closePick: function () {
+                this.pick.visible = false;
+            },
+            loadPickable: function () {
+                var self = this;
+                this.pick.loading = true;
+                axios.post('./listPickableAudio', { contentType: this.channelCode, keyword: '' })
+                    .then(function (response) {
+                        self.pick.all = response.data.data || [];
+                        self.pick.loading = false;
+                    })
+                    .catch(function () {
+                        self.pick.all = [];
+                        self.pick.loading = false;
+                    });
+            },
+            togglePick: function (id, checked) {
+                var key = String(id);
+                if (checked) {
+                    this.pick.sel = Object.assign({}, this.pick.sel, { [key]: true });
+                } else {
+                    var next = Object.assign({}, this.pick.sel);
+                    delete next[key];
+                    this.pick.sel = next;
+                }
+            },
+            toggleAll: function (checked) {
+                var next = Object.assign({}, this.pick.sel);
+                this.pickFiltered.forEach(function (item) {
+                    var key = String(item.id);
+                    if (checked) {
+                        next[key] = true;
+                    } else {
+                        delete next[key];
+                    }
+                });
+                this.pick.sel = next;
+            },
+            confirmPick: function () {
+                var self = this;
+                var picked = this.pickCandidates.filter(function (item) {
+                    return !!self.pick.sel[String(item.id)];
+                });
+                if (picked.length === 0) {
+                    this.$message.warning('请先勾选要加入的音频');
+                    return;
+                }
+                picked.forEach(function (item) {
+                    var row = self.newBlankRow();
+                    row.id = String(item.id);
+                    row.title = item.title || '';
+                    row.artist = item.artist || '';
+                    row.durRaw = (item.durationSeconds === null || item.durationSeconds === undefined)
+                        ? '' : AdminAudio.fmtDur(item.durationSeconds);
+                    row.audioUrl = item.audioUrl || '';
+                    row.from = item.collectionId
+                        ? { kind: 'collection', label: '合集「' + (item.collectionTitle || '未知合集') + '」' }
+                        : { kind: 'orphan', label: '未归集' };
+                    self.rows.push(row);
+                });
+                this.pick.visible = false;
+                this.$message.success('已加入 ' + picked.length + ' 条音频，点「保存合集」后生效');
+            }
+        }
+    });
+</script>
+</body>
+</html>
