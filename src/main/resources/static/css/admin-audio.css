@@ -194,6 +194,8 @@ select.inp { padding: 0 6px; }
 .tbl-ed th { padding: 8px 8px; }
 .tbl-ed .c, .tbl-ed th.c { text-align: center; }
 .cell-inp { width: 100%; height: 28px; line-height: 26px; padding: 0 8px; font-size: 13px; }
+/* 音频链接多行框：无内容时保持 28px 与同行输入框齐平，内容变长时由 JS 按 scrollHeight 增高（上限 140px，超出内部滚动） */
+.cell-area { display: block; width: 100%; height: 28px; min-height: 28px; line-height: 20px; padding: 3px 8px; resize: none; overflow-y: hidden; word-break: break-all; overflow-wrap: anywhere; white-space: pre-wrap; }
 .dur-edit, .audio-edit { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .dur-edit .inp { flex: 1; min-width: 0; width: 60px; }
 .audio-edit .inp { flex: 1; min-width: 0; }

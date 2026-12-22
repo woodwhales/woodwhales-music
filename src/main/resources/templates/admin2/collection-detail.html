@@ -183,10 +183,12 @@
                                 </td>
                                 <td>
                                     <div class="audio-edit">
-                                        <input class="inp cell-inp" :class="{ 'is-error': row.err }"
-                                               placeholder="音频链接 / 文件名"
-                                               :aria-label="'第 ' + (index + 1) + ' 条音频'"
-                                               v-model="row.audioUrl" autocomplete="off">
+                                        <!-- 音频链接可能是很长的 URL：用 textarea 随内容自动增高，完整展示不截断 -->
+                                        <textarea class="inp cell-inp cell-area" :class="{ 'is-error': row.err }"
+                                                  placeholder="音频链接 / 文件名"
+                                                  :aria-label="'第 ' + (index + 1) + ' 条音频'"
+                                                  rows="1" v-model="row.audioUrl" autocomplete="off"
+                                                  v-autosize></textarea>
                                         <button type="button" class="btn xs" disabled title="P1 支持上传">
                                             选择文件
                                         </button>
@@ -330,8 +332,32 @@
         };
     }
 
+    /* 多行文本框按内容自动调整高度（上限 140px，超出后内部滚动） */
+    function autoGrowTextarea(el) {
+        if (!el || el.tagName !== 'TEXTAREA') {
+            return;
+        }
+        var MAX_H = 140;
+        el.style.height = 'auto';
+        var scrollH = el.scrollHeight;
+        var h = Math.max(28, Math.min(scrollH, MAX_H));
+        el.style.height = h + 'px';
+        el.style.overflowY = scrollH > MAX_H ? 'auto' : 'hidden';
+    }
+
     new Vue({
         el: '#app',
+        directives: {
+            /* v-autosize：插入与每次更新（含 v-model 回填/编辑回显）后重算高度 */
+            autosize: {
+                inserted: function (el) {
+                    autoGrowTextarea(el);
+                },
+                componentUpdated: function (el) {
+                    autoGrowTextarea(el);
+                }
+            }
+        },
         data: function () {
             return {
                 IC: AdminAudio.IC,
@@ -427,6 +453,15 @@
             }
         },
         mounted: function () {
+            var self = this;
+            /* 窗口宽度变化会改变音频链接列宽（换行数变化），需重算所有自适应文本框高度 */
+            this._onWinResize = function () {
+                var list = self.$el ? self.$el.querySelectorAll('textarea.cell-area') : [];
+                for (var i = 0; i < list.length; i++) {
+                    autoGrowTextarea(list[i]);
+                }
+            };
+            window.addEventListener('resize', this._onWinResize);
             if (this.mode === 'edit') {
                 if (!this.collId) {
                     this.fatal = '缺少合集 id，无法加载合集详情。';
@@ -437,6 +472,11 @@
             }
             if (!this.channelCode || !this.channel) {
                 this.fatal = '未指定所属频道或频道不存在，请从频道 Tab 进入「新增合集」。';
+            }
+        },
+        beforeDestroy: function () {
+            if (this._onWinResize) {
+                window.removeEventListener('resize', this._onWinResize);
             }
         },
         methods: {
