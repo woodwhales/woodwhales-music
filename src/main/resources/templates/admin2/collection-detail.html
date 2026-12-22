@@ -312,8 +312,10 @@
 </div>
 <th:block th:replace="~{admin2/header::headerScript}"></th:block>
 <script type="text/javascript" th:inline="javascript">
-    /* 合集 id（有值=编辑模式）、频道 code（新增模式由列表页 query 传入）、频道字典 */
-    var PAGE_ID = [[${id}]];
+    /* 合集 id（有值=编辑模式）、频道 code（新增模式由列表页 query 传入）、频道字典
+       注意：id 是后端 Long（雪花 id 19 位，超过 JS 安全整数 2^53），必须转成字符串再内联，
+       否则会像 2135251276450394114 → 2135251276450394000 一样丢精度，导致按 id 查不到合集。 */
+    var PAGE_ID = [[${id == null ? null : id.toString()}]];
     var PAGE_CONTENT_TYPE = [[${contentType}]];
     var INIT_CONTENT_TYPES = [[${contentTypes}]];
 
@@ -345,6 +347,8 @@
                 rows: [],
                 rowSeq: 0,
                 saving: false,
+                /* 公共页脚 admin-foot 片段渲染 {{sys.dateYear}}，必须提供该对象，否则整个 #app 渲染失败白屏 */
+                sys: { dateYear: new Date().getFullYear() },
                 pick: { visible: false, loading: false, q: '', all: [], sel: {} }
             }
         },
