@@ -132,7 +132,6 @@
                         <colgroup>
                             <col style="width:50px">
                             <col>
-                            <col style="width:120px">
                             <col style="width:152px">
                             <col>
                             <col style="width:134px">
@@ -141,7 +140,6 @@
                         <tr>
                             <th class="c">{{ epUnit }}序号</th>
                             <th>标题</th>
-                            <th>作者 / 演播者</th>
                             <th>时长</th>
                             <th>音频链接 / 文件</th>
                             <th>操作</th>
@@ -163,11 +161,6 @@
                                             {{ row.from.kind === 'orphan' ? '来自未归集' : '来自其它合集' }}
                                         </span>
                                     </div>
-                                </td>
-                                <td>
-                                    <input class="inp cell-inp" placeholder="作者 / 演播者"
-                                           :aria-label="'第 ' + (index + 1) + ' 条作者'"
-                                           v-model="row.artist" autocomplete="off">
                                 </td>
                                 <td>
                                     <div class="dur-edit">
@@ -212,7 +205,7 @@
                                 </td>
                             </tr>
                             <tr class="erow-err" v-if="row.err" :key="'err-' + row.key">
-                                <td colspan="6">
+                                <td colspan="5">
                                     <span class="cell-err">
                                         <span v-html="IC.warnSm"></span><span>{{ row.err }}</span>
                                     </span>
@@ -518,7 +511,6 @@
                     key: 'k' + this.rowSeq,
                     id: source.id === null || source.id === undefined ? null : String(source.id),
                     title: source.title || '',
-                    artist: source.artist || '',
                     durRaw: hasDuration ? AdminAudio.fmtDur(source.durationSeconds) : '',
                     audioUrl: source.audioUrl || '',
                     from: null,
@@ -532,7 +524,6 @@
                     key: 'k' + this.rowSeq,
                     id: null,
                     title: '',
-                    artist: '',
                     durRaw: '',
                     audioUrl: '',
                     from: null,
@@ -691,7 +682,6 @@
                         return {
                             id: row.id || null,
                             title: String(row.title || '').trim(),
-                            artist: String(row.artist || '').trim(),
                             durationSeconds: parsed.ok ? parsed.val : null,
                             audioUrl: String(row.audioUrl || '').trim()
                         };
@@ -774,7 +764,6 @@
                     var row = self.newBlankRow();
                     row.id = String(item.id);
                     row.title = item.title || '';
-                    row.artist = item.artist || '';
                     row.durRaw = (item.durationSeconds === null || item.durationSeconds === undefined)
                         ? '' : AdminAudio.fmtDur(item.durationSeconds);
                     row.audioUrl = item.audioUrl || '';
