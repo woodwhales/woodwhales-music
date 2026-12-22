@@ -14,57 +14,73 @@
     <!-- https://aplayer.js.org/#/zh-Hans/ -->
     <script th:src="@{/aplyer/APlayer.min.js}"></script>
     <link rel="stylesheet" th:href="@{/aplyer/APlayer.min.css}">
-    <link rel="stylesheet" th:href="@{/css/admin-css.css}" />
-    <style>
-        .el-tag + .el-tag {
-            margin-left: 10px;
-        }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/admin-css.css}"/>
+    <link rel="stylesheet" th:href="@{/css/admin-audio.css}"/>
+    <script th:src="@{/js/admin-audio.js}"></script>
 </head>
 <body>
-    <div id="app">
-        <el-row>
-            <el-col :span="2">&nbsp;</el-col>
-            <el-col :span="20">
-                <div th:replace="~{admin2/header::header}"></div>
-                <el-row>
-                    <el-row :gutter="20">
-                        <el-col :span="20">
-                            <el-form ref="queryForm" :model="queryForm" label-width="80px" @submit.native.prevent>
-                                <el-form-item label="名称/作者">
-                                    <el-input v-model.trim="queryForm.searchInfo" @keyup.enter.native="onQueryForSearch"></el-input>
-                                </el-form-item>
-                                <el-form-item label="内容类型">
-                                    <el-select v-model="queryForm.contentType" clearable placeholder="全部频道"
-                                               @change="onQueryForSearch" style="width: 220px">
-                                        <el-option
-                                                v-for="item in sys.contentTypes"
-                                                :key="item.code"
-                                                :label="item.name"
-                                                :value="item.code">
-                                        </el-option>
-                                    </el-select>
-                                </el-form-item>
-                            </el-form>
-                        </el-col>
-                        <el-col :span="4">
-                            <el-button type="primary" @click="onQueryForSearch">搜索</el-button>
-                            <el-button type="info" @click="onReset">重置</el-button>
-                        </el-col>
-                    </el-row>
-                </el-row>
-                <el-row style="text-align: left; margin-bottom: 12px;">
-                    <el-button type="success" size="mini" icon="el-icon-plus" @click="onAdd">添加</el-button>
-                    <el-button type="warning" size="mini" icon="el-icon-download" @click="onExport">导出</el-button>
-                    <el-button type="primary" size="mini" icon="el-icon-folder-opened" @click="onCollection">合集管理</el-button>
-                </el-row>
-                <!-- 吸底播放 -->
-                <el-row style="text-align: center; margin-bottom: 12px;" v-show="musicPlayer.musicAudioUrl !== null">
-                    <div id="aplayer"></div>
-                </el-row>
-                <el-row style="margin-bottom: 12px;">
-                    <el-table :data="sys.tableData" ref="tableList" style="width: 100%" @sort-change="sortChange"
-                    @expand-change="expandMusicTag">
+<div id="app">
+    <div class="wrap">
+        <div th:replace="~{admin2/header::header}"></div>
+
+        <div class="panel">
+            <!-- ==================== 频道 Tab 条 ==================== -->
+            <div class="ch-tabs" role="tablist" aria-label="频道">
+                <div v-for="ch in channels" :key="ch.code" class="ch-tab" :class="{ active: ch.code === activeCode }"
+                     role="tab" tabindex="0" :aria-selected="ch.code === activeCode" :title="tabTip(ch)"
+                     @click="switchTab(ch.code)" @keyup.enter="switchTab(ch.code)">
+                    <span class="ch-name">{{ ch.name }}</span>
+                    <span class="ch-count">{{ tabCount(ch) }}</span>
+                    <span v-if="ch.system" class="ch-lock" data-tip="系统默认频道，不可删除"
+                          title="系统默认频道，不可删除" aria-label="系统默认频道，不可删除">
+                        <span v-html="IC.lock"></span>
+                    </span>
+                    <button v-else type="button" class="ch-more" title="频道操作"
+                            :aria-label="'频道「' + ch.name + '」操作'"
+                            @click.stop="openChannelMenu(ch, $event)">
+                        <span v-html="IC.more"></span>
+                    </button>
+                </div>
+                <button type="button" class="ch-add" @click="openCreateChannel">
+                    <span v-html="IC.plus"></span>新建频道
+                </button>
+            </div>
+
+            <div class="tab-body">
+                <!-- ==================== 音乐 Tab（系统默认频道，单曲列表） ==================== -->
+                <div class="tab-pane" v-show="activeCode === 'music'">
+                    <div class="query">
+                        <div class="query-fields">
+                            <div class="field">
+                                <label for="qMusic">名称/作者</label>
+                                <input class="inp w-md" id="qMusic" v-model.trim="queryForm.searchInfo"
+                                       @keyup.enter="onQueryForSearch" placeholder="输入音乐名称或作者" autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="query-actions">
+                            <button type="button" class="btn btn-primary" @click="onQueryForSearch">
+                                <span v-html="IC.search"></span>搜索
+                            </button>
+                            <button type="button" class="btn btn-info" @click="onReset">
+                                <span v-html="IC.refresh"></span>重置
+                            </button>
+                        </div>
+                    </div>
+                    <div class="toolbar">
+                        <button type="button" class="btn btn-success mini" @click="onAdd">
+                            <span v-html="IC.plus"></span>添加音乐
+                        </button>
+                        <button type="button" class="btn btn-warning mini" @click="onExport">
+                            <span v-html="IC.download"></span>导出
+                        </button>
+                        <span class="toolbar-note">添加 / 编辑为整页表单，沿用现网 add.html（含「解析音乐」区块）</span>
+                    </div>
+                    <!-- 吸底播放 -->
+                    <div class="aplayer-wrap" v-show="musicPlayer.musicAudioUrl !== null">
+                        <div id="aplayer"></div>
+                    </div>
+                    <el-table :data="sys.tableData" ref="tableList" v-loading="tableLoading" style="width: 100%"
+                              @sort-change="sortChange" @expand-change="expandMusicTag">
                         <el-table-column
                                 fixed
                                 type="index"
@@ -76,11 +92,11 @@
                                 <el-row>
                                     标签：<el-tag
                                             :key="tagName"
-                                            v-for="(tagName, index)  in props.row.tagNameList"
+                                            v-for="(tagName, index) in props.row.tagNameList"
                                             closable
                                             :disable-transitions="false"
                                             @close="handleCloseTag(tagName, props.row)">
-                                        {{tagName}}
+                                        {{ tagName }}
                                     </el-tag>
                                 </el-row>
                                 <el-row style="margin-top: 10px;">
@@ -99,7 +115,9 @@
                                                 :value="tagName">
                                         </el-option>
                                     </el-select>
-                                    <el-button size="mini" type="success" @click="onSaveOrUpdateMusicTagList(props.row)">确认更新</el-button>
+                                    <el-button size="mini" type="success" @click="onSaveOrUpdateMusicTagList(props.row)">
+                                        确认更新
+                                    </el-button>
                                     <el-popover
                                             placement="right"
                                             width="350"
@@ -112,7 +130,8 @@
                                                 <el-button type="primary" size="mini" @click="onAddMusicTag">确认</el-button>
                                             </el-form-item>
                                         </el-form>
-                                        <el-button style="border-left: 10px;" type="info" size="mini" icon="el-icon-plus" slot="reference" circle></el-button>
+                                        <el-button style="border-left: 10px;" type="info" size="mini" icon="el-icon-plus"
+                                                   slot="reference" circle></el-button>
                                     </el-popover>
                                 </el-row>
                             </template>
@@ -122,8 +141,10 @@
                                 prop="title"
                                 label="音乐名称">
                             <template slot-scope="scope">
-                                <span v-show="scope.row.linked" style="color: #5FB878" >{{scope.row.title}}</span>
-                                <span v-show="!scope.row.linked" style="color: #FF5722">{{scope.row.title}}</span>
+                                <span v-show="scope.row.linked" style="color: #5FB878">{{ scope.row.title }}</span>
+                                <span v-show="!scope.row.linked" style="color: #FF5722" title="未关联音频链接，无法试听">{{
+                                    scope.row.title }}</span>
+                                <span v-show="!scope.row.linked" class="tag tag-danger" style="margin-left: 4px">未关联</span>
                             </template>
                         </el-table-column>
                         <el-table-column
@@ -133,7 +154,7 @@
                         <el-table-column label="封面">
                             <template slot-scope="scope">
                                 <el-image
-                                        :id="'image'+scope.row.id"
+                                        :id="'image' + scope.row.id"
                                         style="width: 50px; height: 50px"
                                         :src="scope.row.coverUrl"
                                         fit="cover"></el-image>
@@ -152,7 +173,7 @@
                                 label="时长"
                                 width="90">
                             <template slot-scope="scope">
-                                <span>{{formatDuration(scope.row.durationSeconds)}}</span>
+                                <span>{{ formatDuration(scope.row.durationSeconds) }}</span>
                             </template>
                         </el-table-column>
                         <el-table-column
@@ -176,59 +197,462 @@
                                 label="操作"
                                 width="210">
                             <template slot-scope="scope">
-                                <el-button @click="onEdit(scope.row)" type="success" size="mini" icon="el-icon-edit"></el-button>
-                                <el-button @click="onDelete(scope.row)" type="danger" size="mini" icon="el-icon-delete"></el-button>
+                                <el-button @click="onEdit(scope.row)" type="success" size="mini"
+                                           icon="el-icon-edit"></el-button>
+                                <el-button @click="onDelete(scope.row)" type="danger" size="mini"
+                                           icon="el-icon-delete"></el-button>
                                 <template v-if="scope.row.audioUrl !== null">
-                                    <el-button @click="onTry(scope.row)" type="primary" size="mini" icon="el-icon-headset"></el-button>
+                                    <el-button @click="onTry(scope.row)" type="primary" size="mini"
+                                               icon="el-icon-headset"></el-button>
                                 </template>
                             </template>
                         </el-table-column>
                     </el-table>
-                </el-row>
-                <el-row style="margin-bottom: 12px; text-align: center;">
-                    <el-pagination
-                            :current-page="sys.currentPage"
-                            :page-size="sys.pageSize"
-                            @size-change="handleSizeChange"
-                            @current-change="handleCurrentChange"
-                            :page-sizes="[10, 20, 50, 100, 300]"
-                            layout="total, sizes, prev, pager, next, jumper"
-                            :total="sys.total">
-                    </el-pagination>
-                </el-row>
-                <div th:replace="~{admin2/admin-foot::admin-foot}"></div>
-            </el-col>
-            <el-col :span="2">&nbsp;</el-col>
-        </el-row>
-        <!-- 系统设置按钮 -->
-        <el-button @click="onSysConfig" type="success" class="floating-area" icon="el-icon-setting" circle></el-button>
+                    <div style="margin: 16px 0 4px; text-align: center;">
+                        <el-pagination
+                                :current-page="sys.currentPage"
+                                :page-size="sys.pageSize"
+                                @size-change="handleSizeChange"
+                                @current-change="handleCurrentChange"
+                                :page-sizes="[10, 20, 50, 100, 300]"
+                                layout="total, sizes, prev, pager, next, jumper"
+                                :total="sys.total">
+                        </el-pagination>
+                    </div>
+                </div>
+
+                <!-- ==================== 非音乐 Tab（合集列表 + 未归集的音频） ==================== -->
+                <div class="tab-pane" v-if="activeChannel && activeChannel.code !== 'music'">
+                    <!-- 频道下还没有任何合集 -->
+                    <template v-if="!hasAnyCollection">
+                        <div class="toolbar">
+                            <button type="button" class="btn btn-success mini" @click="onNewCollection">
+                                <span v-html="IC.plus"></span>新增合集
+                            </button>
+                            <span class="toolbar-note">频道「{{ activeChannel.name }}」</span>
+                        </div>
+                        <div class="empty empty-box">
+                            <div class="empty-ic" v-html="IC.empty"></div>
+                            <div class="empty-title">该频道暂无合集</div>
+                            <div class="empty-desc">
+                                新建合集后，可在合集详情里逐条或批量添加{{ epUnit }}音频，保存后即出现在此处与前台「{{
+                                activeChannel.name }}」Tab。
+                            </div>
+                            <div class="empty-actions">
+                                <button type="button" class="btn btn-primary mini" @click="onNewCollection">
+                                    <span v-html="IC.plus"></span>新增合集
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div class="query">
+                            <div class="query-fields">
+                                <div class="field">
+                                    <label for="qColl">合集名称</label>
+                                    <input class="inp w-md" id="qColl" v-model.trim="coll.keyword"
+                                           @keyup.enter="onSearchCollection" placeholder="输入合集名称" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="query-actions">
+                                <button type="button" class="btn btn-primary" @click="onSearchCollection">
+                                    <span v-html="IC.search"></span>搜索
+                                </button>
+                                <button type="button" class="btn btn-info" @click="onResetCollection">
+                                    <span v-html="IC.refresh"></span>重置
+                                </button>
+                            </div>
+                        </div>
+                        <div class="toolbar">
+                            <button type="button" class="btn btn-success mini" @click="onNewCollection">
+                                <span v-html="IC.plus"></span>新增合集
+                            </button>
+                            <span class="toolbar-note">点合集名称或「编辑」进入合集详情 / 编辑合集</span>
+                        </div>
+
+                        <!-- 关键字无匹配 -->
+                        <div class="empty" v-if="coll.total === 0">
+                            <div class="empty-ic" v-html="IC.empty"></div>
+                            <div class="empty-title">未找到匹配的合集</div>
+                            <div class="empty-desc">没有名称包含「{{ coll.keyword }}」的合集，试试其它关键词。</div>
+                            <div class="empty-actions">
+                                <button type="button" class="btn mini" @click="onResetCollection">重置查询</button>
+                            </div>
+                        </div>
+                        <template v-else>
+                            <div class="tbl-wrap">
+                                <table class="tbl tbl-coll">
+                                    <colgroup>
+                                        <col style="width:52px">
+                                        <col>
+                                        <col style="width:88px">
+                                        <col style="width:60px">
+                                        <col style="width:148px">
+                                        <col style="width:150px">
+                                    </colgroup>
+                                    <thead>
+                                    <tr>
+                                        <th class="c">序号</th>
+                                        <th>合集名称</th>
+                                        <th class="c">{{ epUnit }}数</th>
+                                        <th class="c">排序</th>
+                                        <th>更新时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr v-for="(row, index) in coll.tableData" :key="row.id">
+                                        <td class="c num muted">{{ calcCollIndex(index) }}</td>
+                                        <td>
+                                            <div class="coll-cell">
+                                                <span class="sw" :style="swStyle(row.title)"
+                                                      title="无合集封面时使用合集名首字色块">{{
+                                                    firstChar(row.title) }}</span>
+                                                <span class="name-link" role="link" tabindex="0"
+                                                      title="进入合集详情 / 编辑合集"
+                                                      @click="onOpenCollection(row)"
+                                                      @keyup.enter="onOpenCollection(row)">{{ row.title }}</span>
+                                            </div>
+                                        </td>
+                                        <td class="c num" :class="{ muted: episodeCountOf(row) === 0 }">
+                                            共 {{ episodeCountOf(row) }} {{ epUnit }}
+                                        </td>
+                                        <td class="c num">{{ row.sort }}</td>
+                                        <td class="num muted">{{ row.gmtModified }}</td>
+                                        <td>
+                                            <div class="ops">
+                                                <button type="button" class="btn btn-success mini"
+                                                        title="进入合集详情 / 编辑合集"
+                                                        @click="onOpenCollection(row)">
+                                                    <span v-html="IC.edit"></span>编辑
+                                                </button>
+                                                <button type="button" class="btn btn-danger mini" title="删除合集"
+                                                        @click="onDeleteCollection(row)">
+                                                    <span v-html="IC.trash"></span>删除
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div style="margin: 4px 0;">
+                                <el-pagination
+                                        :current-page="coll.currentPage"
+                                        :page-size="coll.pageSize"
+                                        @size-change="handleCollSizeChange"
+                                        @current-change="handleCollCurrentChange"
+                                        :page-sizes="[10, 20, 50, 100]"
+                                        layout="total, sizes, prev, pager, next, jumper"
+                                        :total="coll.total">
+                                </el-pagination>
+                            </div>
+                        </template>
+                    </template>
+
+                    <!-- 未归集的音频（collection_id 为空，前台不展示） -->
+                    <div class="orphan" :class="{ open: orphan.open }">
+                        <div class="orphan-head" role="button" tabindex="0" :aria-expanded="orphan.open"
+                             @click="toggleOrphan" @keyup.enter="toggleOrphan">
+                            <span class="arrow" v-html="IC.caret"></span>
+                            <span class="t">未归集的音频（<b>{{ orphan.list.length }}</b>）</span>
+                            <span class="sub">尚未归入任何合集（collection_id 为空），前台不展示</span>
+                            <span class="toggle-txt">{{ orphan.open ? '收起' : '展开' }}</span>
+                        </div>
+                        <div class="orphan-body" v-if="orphan.open">
+                            <div class="orphan-none" v-if="orphan.list.length === 0">
+                                暂无未归集的音频。删除合集后释放的条目会出现在这里。
+                            </div>
+                            <template v-else>
+                                <div class="tbl-wrap">
+                                    <table class="tbl tbl-orphan">
+                                        <colgroup>
+                                            <col>
+                                            <col style="width:110px">
+                                            <col style="width:62px">
+                                            <col style="width:180px">
+                                            <col style="width:224px">
+                                        </colgroup>
+                                        <thead>
+                                        <tr>
+                                            <th>标题</th>
+                                            <th>作者/演播者</th>
+                                            <th class="c">时长</th>
+                                            <th>音频文件</th>
+                                            <th>操作（归入合集）</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody>
+                                        <tr v-for="row in orphan.list" :key="row.id">
+                                            <td>
+                                                <span class="strong">{{ row.title }}</span>
+                                                <span class="tag tag-warning">未归集</span>
+                                            </td>
+                                            <td>
+                                                <span v-if="row.artist">{{ row.artist }}</span>
+                                                <span class="muted" v-else>—</span>
+                                            </td>
+                                            <td class="c num" :class="{ muted: row.durationSeconds === null || row.durationSeconds === undefined }">
+                                                {{ fmtDur(row.durationSeconds) }}
+                                            </td>
+                                            <td>
+                                                <span class="file-name"
+                                                      :title="row.audioUrl">{{ fileName(row.audioUrl) || '—' }}</span>
+                                            </td>
+                                            <td>
+                                                <div class="ops" v-if="collOptions.length">
+                                                    <select class="inp sm" style="width:128px"
+                                                            v-model="row.assignTarget"
+                                                            aria-label="选择要归入的合集">
+                                                        <option v-for="opt in collOptions" :key="opt.id" :value="opt.id">
+                                                            {{ opt.title }}
+                                                        </option>
+                                                    </select>
+                                                    <button type="button" class="btn btn-primary mini"
+                                                            :disabled="row.assigning"
+                                                            @click="onAssign(row)">归入
+                                                    </button>
+                                                </div>
+                                                <span class="muted" v-else>该频道还没有合集，请先新建合集</span>
+                                            </td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="orphan-note">
+                                    说明：删除合集时其下条目不会被删除，而是变为未归集条目；点「归入」后追加到目标合集末尾（{{
+                                    epUnit }}序号自动顺延），并立即计入合集的{{ epUnit }}数与前台展示。
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div th:replace="~{admin2/admin-foot::admin-foot}"></div>
     </div>
-    <th:block th:replace="~{admin2/header::headerScript}"></th:block>
-</body>
+
+    <!-- 系统设置按钮 -->
+    <el-button @click="onSysConfig" type="success" class="floating-area" icon="el-icon-setting" circle></el-button>
+
+    <!-- 频道操作下拉菜单 -->
+    <div class="menu" v-if="menu.visible" :style="{ top: menu.top + 'px', left: menu.left + 'px' }">
+        <button type="button" class="menu-item" @click="onEditChannelClick">
+            <span v-html="IC.edit"></span>编辑频道
+        </button>
+        <button type="button" class="menu-item danger" @click="onDeleteChannelClick">
+            <span v-html="IC.trash"></span>删除频道
+        </button>
+    </div>
+
+    <!-- ==================== 频道弹窗（新建 / 编辑） ==================== -->
+    <div class="dlg-mask" v-if="chDlg.visible" @click.self="closeChDlg">
+        <div class="dlg w520" role="dialog" aria-modal="true" :aria-label="chDlg.mode === 'edit' ? '编辑频道' : '新建频道'">
+            <div class="dlg-head">
+                <span class="dlg-title">{{ chDlg.mode === 'edit' ? '编辑频道' : '新建频道' }}</span>
+                <button type="button" class="dlg-close" title="关闭" aria-label="关闭" @click="closeChDlg">
+                    <span v-html="IC.close"></span>
+                </button>
+            </div>
+            <div class="dlg-body">
+                <div class="f-item">
+                    <label for="dlgChName"><i class="req">*</i>频道名称</label>
+                    <div class="f-ctrl">
+                        <input class="inp" :class="{ 'is-error': chDlg.errs.name }" id="dlgChName" maxlength="10"
+                               placeholder="如：播客、相声评书" v-model="chDlg.name" autocomplete="off">
+                        <div class="f-err">{{ chDlg.errs.name || '' }}</div>
+                    </div>
+                </div>
+                <div class="f-item">
+                    <label for="dlgChEp"><i class="req">*</i>单集量词</label>
+                    <div class="f-ctrl">
+                        <div class="f-inline">
+                            <input class="inp w-sm" :class="{ 'is-error': chDlg.errs.episodeUnit }" id="dlgChEp"
+                                   maxlength="2" placeholder="如：集" v-model="chDlg.episodeUnit" autocomplete="off">
+                            <span class="f-hint" style="padding-top: 0">用于「共 N 集」「第 N 集」「集序号」，1~2 个字</span>
+                        </div>
+                        <div class="f-err">{{ chDlg.errs.episodeUnit || '' }}</div>
+                    </div>
+                </div>
+                <div class="f-item">
+                    <label for="dlgChCol"><i class="req">*</i>合集量词</label>
+                    <div class="f-ctrl">
+                        <div class="f-inline">
+                            <input class="inp w-sm" :class="{ 'is-error': chDlg.errs.collectionUnit }" id="dlgChCol"
+                                   maxlength="2" placeholder="如：部" v-model="chDlg.collectionUnit" autocomplete="off">
+                            <span class="f-hint" style="padding-top: 0">用于合集统计，如「共 3 部」，1~2 个字</span>
+                        </div>
+                        <div class="f-err">{{ chDlg.errs.collectionUnit || '' }}</div>
+                    </div>
+                </div>
+                <div class="f-item">
+                    <label for="dlgChSort">排序</label>
+                    <div class="f-ctrl">
+                        <div class="f-inline">
+                            <input class="inp w-sm" :class="{ 'is-error': chDlg.errs.sort }" id="dlgChSort" type="number"
+                                   min="0" step="1" v-model="chDlg.sort" autocomplete="off">
+                            <span class="f-hint" style="padding-top: 0">数字越小越靠前；「音乐」固定排第一</span>
+                        </div>
+                        <div class="f-err">{{ chDlg.errs.sort || '' }}</div>
+                    </div>
+                </div>
+                <div class="dlg-note">
+                    <template v-if="chDlg.mode === 'edit'">
+                        修改名称与量词后，该频道下合集列表的合计与合集详情的「音频列表（共 N 集）」会同步使用新的量词；频道编码（code）不变。
+                    </template>
+                    <template v-else>
+                        频道编码（code）由系统按名称自动生成（如 podcast），无需填写。新建后为自定义频道，可在 Tab 条内改名或删除；频道下有合集或音频时不可删除。
+                    </template>
+                </div>
+            </div>
+            <div class="dlg-foot">
+                <button type="button" class="btn" @click="closeChDlg">取消</button>
+                <button type="button" class="btn btn-primary" :disabled="chDlg.saving" @click="saveChannel">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 删除频道二次确认 ==================== -->
+    <div class="dlg-mask" v-if="delDlg.visible" @click.self="delDlg.visible = false">
+        <div class="dlg" role="dialog" aria-modal="true" aria-label="删除频道">
+            <div class="dlg-head">
+                <span class="dlg-title">删除频道</span>
+                <button type="button" class="dlg-close" title="关闭" aria-label="关闭" @click="delDlg.visible = false">
+                    <span v-html="IC.close"></span>
+                </button>
+            </div>
+            <div class="dlg-body">
+                <div class="cf">
+                    <span class="cf-ic" v-html="IC.warn"></span>
+                    <div>
+                        <div class="cf-txt">确定要删除频道「<b>{{ delDlg.ch ? delDlg.ch.name : '' }}</b>」吗？</div>
+                        <div class="cf-sub">删除后该频道将从频道 Tab 条中移除，不可恢复。当前频道下没有合集和音频，可直接删除。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="dlg-foot">
+                <button type="button" class="btn" @click="delDlg.visible = false">取消</button>
+                <button type="button" class="btn btn-primary" :disabled="delDlg.saving" @click="confirmDeleteChannel">
+                    确定删除
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 无法删除频道（占用拦截） ==================== -->
+    <div class="dlg-mask" v-if="blockDlg.visible" @click.self="blockDlg.visible = false">
+        <div class="dlg" role="dialog" aria-modal="true" aria-label="无法删除频道">
+            <div class="dlg-head">
+                <span class="dlg-title">无法删除频道</span>
+                <button type="button" class="dlg-close" title="关闭" aria-label="关闭" @click="blockDlg.visible = false">
+                    <span v-html="IC.close"></span>
+                </button>
+            </div>
+            <div class="dlg-body">
+                <div class="cf">
+                    <span class="cf-ic danger" v-html="IC.warn"></span>
+                    <div>
+                        <div class="cf-txt">
+                            该频道下还有 <b>{{ blockDlg.ch ? (blockDlg.ch.collectionCount || 0) : 0 }} 个合集</b> /
+                            <b>{{ blockDlg.ch ? (blockDlg.ch.audioCount || 0) : 0 }} 条音频</b>，需先清空或迁移后才能删除。
+                        </div>
+                        <div class="cf-box" v-if="blockParts.length">
+                            <b>当前占用：</b>{{ blockParts.join('；') }}。<br>
+                            处理方式：① 在合集列表中逐个删除合集（其下条目会变为未归集音频，需在「未归集的音频」中一并处理）；② 把音频迁移到其它频道（P1 批量迁移能力）。清空后再次删除即可。
+                        </div>
+                        <div class="cf-sub">「删除频道」按钮已禁用。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="dlg-foot">
+                <button type="button" class="btn btn-danger" disabled title="该频道下仍有内容，不能删除">
+                    <span v-html="IC.trash"></span>删除频道
+                </button>
+                <button type="button" class="btn btn-primary" @click="blockDlg.visible = false">我知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 删除合集确认 ==================== -->
+    <div class="dlg-mask" v-if="delColDlg.visible" @click.self="delColDlg.visible = false">
+        <div class="dlg" role="dialog" aria-modal="true" aria-label="提示">
+            <div class="dlg-head">
+                <span class="dlg-title">提示</span>
+                <button type="button" class="dlg-close" title="关闭" aria-label="关闭" @click="delColDlg.visible = false">
+                    <span v-html="IC.close"></span>
+                </button>
+            </div>
+            <div class="dlg-body">
+                <div class="cf">
+                    <span class="cf-ic" v-html="IC.warn"></span>
+                    <div>
+                        <div class="cf-txt">{{ deleteCollectionMessage }}</div>
+                        <div class="cf-sub" v-if="delColDlg.row && episodeCountOf(delColDlg.row) > 0">
+                            这 {{ episodeCountOf(delColDlg.row) }} 个条目会出现在本频道「未归集的音频」区块（collection_id
+                            置空），可随时重新归入其它合集；音频本身不会被删除。前台该合集将不再展示。
+                        </div>
+                        <div class="cf-sub" v-else>
+                            空合集删除后不影响任何音频；前台该合集将不再展示。
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="dlg-foot">
+                <button type="button" class="btn" @click="delColDlg.visible = false">取消</button>
+                <button type="button" class="btn btn-primary" :disabled="delColDlg.saving" @click="confirmDeleteCollection">
+                    确定
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<th:block th:replace="~{admin2/header::headerScript}"></th:block>
 <script type="text/javascript" th:inline="javascript">
+    /* 频道字典（服务端首屏直出，随后异步刷新为含占用统计的 VO 列表） */
+    var INIT_CONTENT_TYPES = [[${contentTypes}]];
+
+    /* 频道 VO 归一：补 system 与三个计数字段，兼容首屏实体列表（无计数） */
+    function normalizeChannel(item) {
+        return {
+            id: item.id === null || item.id === undefined ? null : String(item.id),
+            code: item.code,
+            name: item.name,
+            episodeUnit: item.episodeUnit,
+            collectionUnit: item.collectionUnit,
+            sort: item.sort === null || item.sort === undefined ? 0 : item.sort,
+            system: item.system === true || item.code === 'music',
+            collectionCount: item.collectionCount || 0,
+            audioCount: item.audioCount || 0,
+            uncollectedCount: item.uncollectedCount || 0
+        };
+    }
+
     new Vue({
         el: '#app',
-        data: function() {
+        data: function () {
             return {
-                queryForm: {
-                    searchInfo: null,
-                    contentType: null
+                IC: AdminAudio.IC,
+                /* ---------- 频道 ---------- */
+                channels: (INIT_CONTENT_TYPES || []).map(normalizeChannel),
+                activeCode: 'music',
+                menu: { visible: false, ch: null, top: 0, left: 0 },
+                chDlg: {
+                    visible: false, mode: 'create', id: null, name: '', episodeUnit: '', collectionUnit: '',
+                    sort: '', errs: {}, saving: false
                 },
-                addTagForm: {
-                    tagName: ''
-                },
+                delDlg: { visible: false, ch: null, saving: false },
+                blockDlg: { visible: false, ch: null },
+                /* ---------- 音乐 Tab ---------- */
+                queryForm: { searchInfo: null },
+                addTagForm: { tagName: '' },
+                tableLoading: false,
                 sys: {
-                    contentTypes: [[${contentTypes}]],
-                    showAddTagVisible: false,
                     quickTagNameList: [],
-                    dateYear: new Date().getFullYear(),
                     total: 0,
                     currentPage: 1,
                     pageSize: 10,
-                    orderBy: {
-                        prop: null,
-                        order: null
-                    },
+                    orderBy: { prop: null, order: null },
                     tableData: []
                 },
                 musicPlayer: {
@@ -238,131 +662,516 @@
                     musicCoverUrl: '',
                     imageId: null,
                     apInstance: null
-                }
+                },
+                /* ---------- 非音乐 Tab ---------- */
+                coll: { keyword: '', total: 0, currentPage: 1, pageSize: 10, tableData: [] },
+                collOptions: [],
+                orphan: { list: [], open: true },
+                delColDlg: { visible: false, row: null, saving: false }
             }
         },
-        mounted() {
-            this.initSys();
-            this.initQueryForm();
-            this.restoreListState();
-            this.onQuery();
+        computed: {
+            activeChannel: function () {
+                for (var i = 0; i < this.channels.length; i++) {
+                    if (this.channels[i].code === this.activeCode) {
+                        return this.channels[i];
+                    }
+                }
+                return null;
+            },
+            epUnit: function () {
+                return this.activeChannel ? this.activeChannel.episodeUnit : '集';
+            },
+            hasAnyCollection: function () {
+                return !!(this.activeChannel && (this.activeChannel.collectionCount || 0) > 0);
+            },
+            blockParts: function () {
+                if (!this.blockDlg.ch) {
+                    return [];
+                }
+                var ch = this.blockDlg.ch;
+                var parts = [];
+                var cols = ch.collectionCount || 0;
+                var orphans = ch.uncollectedCount || 0;
+                var inCols = Math.max(0, (ch.audioCount || 0) - orphans);
+                if (cols > 0) {
+                    parts.push('合集 ' + cols + ' 个（含音频 ' + inCols + ' 条）');
+                }
+                if (orphans > 0) {
+                    parts.push('未归集音频 ' + orphans + ' 条');
+                }
+                return parts;
+            },
+            deleteCollectionMessage: function () {
+                var row = this.delColDlg.row;
+                if (!row) {
+                    return '';
+                }
+                var n = this.episodeCountOf(row);
+                return n > 0
+                    ? '删除后其下 ' + n + ' 个条目将变为未分组条目（不删除音频），确认删除合集「' + row.title + '」?'
+                    : '该合集下暂无条目（0 个），确认删除合集「' + row.title + '」?';
+            }
         },
-        beforeDestroy() {
+        mounted: function () {
+            this.restoreState();
+            if (!this.activeChannel) {
+                this.activeCode = 'music';
+            }
+            document.addEventListener('click', this.closeMenu);
+            this.loadChannels();
+            this.loadTab();
+        },
+        beforeDestroy: function () {
+            document.removeEventListener('click', this.closeMenu);
             this.destroyAplayer();
         },
         methods: {
-            onAddMusicTag() {
-                axios.post('./saveOrUpdateTag', this.addTagForm)
-                .then(response => {
-                    if(response.data.code === 0) {
-                        this.addTagForm = {
-                            tagName: ''
-                        }
-                        this.syncTagNameList()
-                        this.$message.success(response.data.msg);
-                    } else if(response.request && response.request.responseURL) {
-                        window.location.href = response.request.responseURL;
-                    } else {
-                        this.$message.error(response.data.msg);
+            /* ==================== 工具 ==================== */
+            fmtDur: function (sec) {
+                return AdminAudio.fmtDur(sec);
+            },
+            fileName: function (url) {
+                return AdminAudio.fileName(url);
+            },
+            firstChar: function (title) {
+                return AdminAudio.firstChar(title);
+            },
+            swStyle: function (title) {
+                return AdminAudio.swStyle(title);
+            },
+            formatDuration: function (durationSeconds) {
+                return AdminAudio.fmtDur(durationSeconds);
+            },
+            episodeCountOf: function (row) {
+                if (!row || row.episodeCount === null || row.episodeCount === undefined) {
+                    return 0;
+                }
+                return Number(row.episodeCount) || 0;
+            },
+            /* ==================== 会话状态（Tab / 分页 / 关键字） ==================== */
+            saveState: function () {
+                try {
+                    sessionStorage.setItem('adminAudioState', JSON.stringify({
+                        code: this.activeCode,
+                        music: {
+                            page: this.sys.currentPage,
+                            pageSize: this.sys.pageSize,
+                            searchInfo: this.queryForm.searchInfo,
+                            orderBy: this.sys.orderBy
+                        },
+                        coll: {
+                            page: this.coll.currentPage,
+                            pageSize: this.coll.pageSize,
+                            keyword: this.coll.keyword
+                        },
+                        orphanOpen: this.orphan.open
+                    }));
+                } catch (e) {
+                    /* sessionStorage 不可用时忽略，不影响页面功能 */
+                }
+            },
+            restoreState: function () {
+                try {
+                    var raw = sessionStorage.getItem('adminAudioState');
+                    if (!raw) {
+                        return;
                     }
+                    var state = JSON.parse(raw);
+                    if (state.music) {
+                        this.sys.currentPage = state.music.page || 1;
+                        this.sys.pageSize = [10, 20, 50, 100, 300].indexOf(state.music.pageSize) >= 0 ? state.music.pageSize : 10;
+                        this.queryForm.searchInfo = state.music.searchInfo || null;
+                        if (state.music.orderBy) {
+                            this.sys.orderBy.prop = state.music.orderBy.prop || null;
+                            this.sys.orderBy.order = state.music.orderBy.order || null;
+                        }
+                    }
+                    if (state.coll) {
+                        this.coll.currentPage = state.coll.page || 1;
+                        this.coll.pageSize = [10, 20, 50, 100].indexOf(state.coll.pageSize) >= 0 ? state.coll.pageSize : 10;
+                        this.coll.keyword = state.coll.keyword || '';
+                    }
+                    if (state.orphanOpen === false) {
+                        this.orphan.open = false;
+                    }
+                    if (state.code) {
+                        this.activeCode = state.code;
+                    }
+                } catch (e) {
+                    /* sessionStorage 数据异常则忽略恢复 */
+                }
+            },
+            /* ==================== 频道 ==================== */
+            tabTip: function (ch) {
+                if (ch.code === 'music') {
+                    return '共 ' + (ch.audioCount || 0) + ' 首单曲';
+                }
+                return '共 ' + (ch.collectionCount || 0) + ' 个合集';
+            },
+            tabCount: function (ch) {
+                return ch.code === 'music' ? (ch.audioCount || 0) : (ch.collectionCount || 0);
+            },
+            loadChannels: function () {
+                var self = this;
+                return axios.post('./listContentType', {})
+                    .then(function (response) {
+                        var list = response.data.data || [];
+                        self.channels = list.map(normalizeChannel);
+                        if (!self.activeChannel) {
+                            self.activeCode = 'music';
+                            self.coll.currentPage = 1;
+                            self.coll.keyword = '';
+                        }
+                    })
+                    .catch(function () {
+                        /* 业务/网络错误已由全局拦截器提示 */
+                    });
+            },
+            switchTab: function (code) {
+                if (this.activeCode === code) {
+                    return;
+                }
+                this.closeMenu();
+                this.activeCode = code;
+                if (code !== 'music') {
+                    this.coll.keyword = '';
+                    this.coll.currentPage = 1;
+                }
+                this.saveState();
+                this.loadTab();
+            },
+            loadTab: function () {
+                var self = this;
+                if (this.activeCode === 'music') {
+                    this.onQuery();
+                    this.$nextTick(function () {
+                        if (self.$refs.tableList && self.$refs.tableList.doLayout) {
+                            try {
+                                self.$refs.tableList.doLayout();
+                            } catch (e) {
+                                /* 表格未渲染时忽略 */
+                            }
+                        }
+                    });
+                    return;
+                }
+                this.loadCollections();
+                this.loadCollOptions();
+                this.loadOrphan();
+            },
+            openChannelMenu: function (ch, event) {
+                var rect = event.currentTarget.getBoundingClientRect();
+                this.menu = {
+                    visible: true,
+                    ch: ch,
+                    top: rect.bottom + 6,
+                    left: Math.max(8, rect.left - 60)
+                };
+            },
+            closeMenu: function () {
+                if (this.menu.visible) {
+                    this.menu = { visible: false, ch: null, top: 0, left: 0 };
+                }
+            },
+            nextChannelSort: function () {
+                var max = 0;
+                this.channels.forEach(function (ch) {
+                    if (!ch.system) {
+                        var sort = Number(ch.sort) || 0;
+                        if (sort > max) {
+                            max = sort;
+                        }
+                    }
+                });
+                return max + 1;
+            },
+            openCreateChannel: function () {
+                this.closeMenu();
+                this.chDlg = {
+                    visible: true, mode: 'create', id: null, name: '', episodeUnit: '', collectionUnit: '',
+                    sort: this.nextChannelSort(), errs: {}, saving: false
+                };
+            },
+            onEditChannelClick: function () {
+                var ch = this.menu.ch;
+                this.closeMenu();
+                if (!ch) {
+                    return;
+                }
+                this.chDlg = {
+                    visible: true, mode: 'edit', id: ch.id, name: ch.name, episodeUnit: ch.episodeUnit,
+                    collectionUnit: ch.collectionUnit, sort: ch.sort, errs: {}, saving: false
+                };
+            },
+            closeChDlg: function () {
+                this.chDlg.visible = false;
+            },
+            saveChannel: function () {
+                if (this.chDlg.saving) {
+                    return;
+                }
+                var errs = {};
+                var name = String(this.chDlg.name == null ? '' : this.chDlg.name).trim();
+                var episodeUnit = String(this.chDlg.episodeUnit == null ? '' : this.chDlg.episodeUnit).trim();
+                var collectionUnit = String(this.chDlg.collectionUnit == null ? '' : this.chDlg.collectionUnit).trim();
+                var sortRaw = String(this.chDlg.sort == null ? '' : this.chDlg.sort).trim();
+                var sort = null;
+                if (sortRaw !== '') {
+                    sort = Number(sortRaw);
+                    if (!isFinite(sort) || sort % 1 !== 0 || sort < 0) {
+                        errs.sort = '排序应为不小于 0 的整数';
+                    }
+                }
+                if (!name) {
+                    errs.name = '请输入频道名称';
+                } else if (name.length > 10) {
+                    errs.name = '频道名称不能超过 10 个字';
+                }
+                if (!episodeUnit) {
+                    errs.episodeUnit = '请输入单集量词';
+                } else if (episodeUnit.length > 2) {
+                    errs.episodeUnit = '单集量词为 1~2 个字';
+                }
+                if (!collectionUnit) {
+                    errs.collectionUnit = '请输入合集量词';
+                } else if (collectionUnit.length > 2) {
+                    errs.collectionUnit = '合集量词为 1~2 个字';
+                }
+                this.chDlg.errs = errs;
+                if (Object.keys(errs).length > 0) {
+                    return;
+                }
+                var self = this;
+                this.chDlg.saving = true;
+                axios.post('./createOrUpdateContentType', {
+                    id: this.chDlg.mode === 'edit' ? this.chDlg.id : null,
+                    name: name,
+                    episodeUnit: episodeUnit,
+                    collectionUnit: collectionUnit,
+                    sort: sort
                 })
-                .catch(error => {
-                    this.$message.error(error);
+                    .then(function (response) {
+                        self.chDlg.visible = false;
+                        self.$message.success(response.data.msg || '操作成功');
+                        self.loadChannels();
+                    })
+                    .catch(function () {
+                        /* 后端口径文案（重名等）已由全局拦截器提示 */
+                    })
+                    .then(function () {
+                        self.chDlg.saving = false;
+                    });
+            },
+            onDeleteChannelClick: function () {
+                var ch = this.menu.ch;
+                this.closeMenu();
+                if (!ch) {
+                    return;
+                }
+                if ((ch.collectionCount || 0) > 0 || (ch.audioCount || 0) > 0) {
+                    this.blockDlg = { visible: true, ch: ch };
+                } else {
+                    this.delDlg = { visible: true, ch: ch, saving: false };
+                }
+            },
+            confirmDeleteChannel: function () {
+                if (this.delDlg.saving || !this.delDlg.ch) {
+                    return;
+                }
+                var self = this;
+                this.delDlg.saving = true;
+                axios.post('./deleteContentType', { id: this.delDlg.ch.id })
+                    .then(function (response) {
+                        self.delDlg.visible = false;
+                        self.$message.success(response.data.msg || '操作成功');
+                        self.activeCode = 'music';
+                        self.saveState();
+                        self.loadChannels();
+                        self.onQuery();
+                    })
+                    .catch(function () {
+                        /* 占用拦截等业务错误已由全局拦截器提示 */
+                    })
+                    .then(function () {
+                        self.delDlg.saving = false;
+                    });
+            },
+            /* ==================== 音乐 Tab ==================== */
+            calcIndex: function (index) {
+                return (this.sys.currentPage - 1) * this.sys.pageSize + index + 1;
+            },
+            initSys: function () {
+                this.sys.total = 0;
+                this.sys.currentPage = 1;
+                this.sys.pageSize = 10;
+                this.sys.orderBy.prop = null;
+                this.sys.orderBy.order = null;
+                this.sys.tableData = [];
+            },
+            onQueryForSearch: function () {
+                this.sys.currentPage = 1;
+                this.onQuery();
+            },
+            onQuery: function () {
+                var self = this;
+                this.saveState();
+                this.tableLoading = true;
+                axios.post('./pageMusic', {
+                    searchInfo: this.queryForm.searchInfo,
+                    contentType: 'music',
+                    page: this.sys.currentPage,
+                    limit: this.sys.pageSize,
+                    orderBy: this.sys.orderBy
+                })
+                    .then(function (response) {
+                        var data = response.data.data || [];
+                        self.sys.total = response.data.count || 0;
+                        self.sys.tableData = data.map(function (row) {
+                            return {
+                                ...row,
+                                tagNameList: (row.tagList || []).map(function (tag) {
+                                    return tag.name;
+                                })
+                            };
+                        });
+                        self.tableLoading = false;
+                    })
+                    .catch(function () {
+                        self.tableLoading = false;
+                    });
+            },
+            onReset: function () {
+                if (this.$refs.tableList && this.$refs.tableList.clearSort) {
+                    this.$refs.tableList.clearSort();
+                }
+                this.initSys();
+                this.queryForm.searchInfo = null;
+                this.onQuery();
+            },
+            sortChange: function (column) {
+                if (!column.order) {
+                    this.sys.orderBy.prop = null;
+                    this.sys.orderBy.order = null;
+                } else {
+                    this.sys.orderBy.prop = column.prop;
+                    this.sys.orderBy.order = column.order;
+                }
+                this.onQuery();
+            },
+            handleSizeChange: function (val) {
+                this.sys.pageSize = val;
+                this.sys.currentPage = 1;
+                this.onQuery();
+            },
+            handleCurrentChange: function (val) {
+                this.sys.currentPage = val;
+                this.onQuery();
+            },
+            onAdd: function () {
+                this.saveState();
+                location.href = './add';
+            },
+            onEdit: function (row) {
+                this.saveState();
+                location.href = './add?id=' + row.id;
+            },
+            onExport: function () {
+                this.saveState();
+                location.href = './export';
+            },
+            onSysConfig: function () {
+                location.href = './sysConfig';
+            },
+            onDelete: function (row) {
+                var self = this;
+                this.$confirm('是否确认删除?', '提示', {
+                    confirmButtonText: '确定',
+                    cancelButtonText: '取消',
+                    type: 'warning'
+                }).then(function () {
+                    axios.post('./deleteMusic', { id: row.id })
+                        .then(function (response) {
+                            self.onQuery();
+                            self.$message({ message: response.data.msg || '操作成功', type: 'success' });
+                            self.loadChannels();
+                        })
+                        .catch(function () {
+                            /* 错误已由全局拦截器提示 */
+                        });
+                }).catch(function () {
+                    self.$message({ type: 'info', message: '已取消删除' });
                 });
             },
-            expandMusicTag(row) {
-                this.addTagForm = {
-                    tagName: ''
-                }
-                this.syncTagNameList()
+            /* ---------- 标签（展开行） ---------- */
+            expandMusicTag: function () {
+                this.addTagForm = { tagName: '' };
+                this.syncTagNameList();
             },
-            onSaveOrUpdateMusicTagList(musicInfo) {
+            syncTagNameList: function () {
+                var self = this;
+                axios.post('./tagNameDictList', {})
+                    .then(function (response) {
+                        self.sys.quickTagNameList = response.data.data || [];
+                    })
+                    .catch(function () {
+                        self.sys.quickTagNameList = [];
+                    });
+            },
+            onAddMusicTag: function () {
+                var self = this;
+                axios.post('./saveOrUpdateTag', this.addTagForm)
+                    .then(function (response) {
+                        self.addTagForm = { tagName: '' };
+                        self.syncTagNameList();
+                        self.$message.success(response.data.msg || '操作成功');
+                    })
+                    .catch(function () {
+                        /* 错误已由全局拦截器提示 */
+                    });
+            },
+            onSaveOrUpdateMusicTagList: function (musicInfo) {
+                var self = this;
                 axios.post('./saveOrUpdateTagList', {
                     musicId: musicInfo.id,
                     tagNameList: musicInfo.tagNameList
                 })
-                .then(response => {
-                    if(response.data.code === 0) {
-                        musicInfo.tagList = response.data.data
-                        this.$message.success(response.data.msg);
-                    } else if(response.request && response.request.responseURL) {
-                        window.location.href = response.request.responseURL;
-                    } else {
-                        this.$message.error(response.data.msg);
-                    }
-                })
-                .catch(error => {
-                    this.$message.error(error);
-                });
-                this.syncTagNameList()
-            },
-            handleCloseTag(tagName, musicInfo) {
-                musicInfo.tagNameList.splice(musicInfo.tagNameList.indexOf(tagName), 1);
-                this.syncTagNameList()
-            },
-            syncTagNameList() {
-                axios.post('./tagNameDictList', {})
-                    .then(response => {
-                        if(response.data.code === 0) {
-                            this.sys.quickTagNameList = response.data.data
-                        } else if(response.request && response.request.responseURL) {
-                            window.location.href = response.request.responseURL;
-                        } else {
-                            this.sys.quickTagNameList = []
-                            this.$message.error(response.data.msg);
-                        }
+                    .then(function (response) {
+                        musicInfo.tagList = response.data.data;
+                        self.syncTagNameList();
+                        self.$message.success(response.data.msg || '操作成功');
                     })
-                    .catch(error => {
-                        this.$message.error(error);
+                    .catch(function () {
+                        /* 错误已由全局拦截器提示 */
                     });
             },
-            handleInputConfirm(musicInfo) {
-                let inputValue = musicInfo.inputValue;
-                if (inputValue) {
-                    inputValue = inputValue.trim();
-                    if(musicInfo.tagNameList.find(data => data === inputValue)) {
-                        this.$message.error(`当前标签已存在，请勿重复添加`);
-                        return
-                    }
-
-                    // 保存
-                    musicInfo.tagNameList.push(inputValue);
+            handleCloseTag: function (tagName, musicInfo) {
+                var index = musicInfo.tagNameList.indexOf(tagName);
+                if (index >= 0) {
+                    musicInfo.tagNameList.splice(index, 1);
                 }
-                musicInfo.inputVisible = false;
-                musicInfo.inputValue = '';
+                this.syncTagNameList();
             },
-            calcIndex(index) {
-                return (this.sys.currentPage - 1) * this.sys.pageSize + index + 1
-            },
-            sortChange(column) {
-                if(!column.order) {
-                    this.sys.orderBy.prop = null
-                    this.sys.orderBy.order = null
-                } else {
-                    this.sys.orderBy.prop = column.prop
-                    this.sys.orderBy.order = column.order
-                }
-                this.onQuery()
-            },
-            destroyAplayer() {
-                // 防护：实例不存在则跳过
-                if(this.musicPlayer.apInstance) {
+            /* ---------- APlayer 试听 ---------- */
+            destroyAplayer: function () {
+                if (this.musicPlayer.apInstance) {
                     try {
                         this.musicPlayer.apInstance.pause();
                         this.musicPlayer.apInstance.destroy();
                     } catch (e) {
-                        // APlayer destroy 内部可能抛异常，忽略即可
+                        /* APlayer destroy 内部可能抛异常，忽略即可 */
                     }
                     this.musicPlayer.apInstance = null;
                 }
             },
-            initAplyer() {
-                const container = document.getElementById('aplayer');
-                if(!container) return;  // 容器未渲染直接跳过，避免 classList 空引用
-
+            initAplyer: function () {
+                var container = document.getElementById('aplayer');
+                if (!container) {
+                    return;
+                }
                 this.destroyAplayer();
-                if(this.musicPlayer && this.musicPlayer.musicCoverUrl !== '') {
-                    const ap = new APlayer({
+                if (this.musicPlayer && this.musicPlayer.musicCoverUrl !== '') {
+                    var ap = new APlayer({
                         container: container,
                         loop: 'none',
                         theme: '#5FB878',
@@ -377,165 +1186,190 @@
                     ap.play();
                 }
             },
-            onAdd() {
-                location.href = './add'
-            },
-            onCollection() {
-                location.href = './collection'
-            },
-            // 时长列格式化：秒 -> mm:ss，无值显示 --
-            formatDuration(durationSeconds) {
-                if(durationSeconds === null || durationSeconds === undefined || durationSeconds === '') {
-                    return '--';
-                }
-                const totalSeconds = Number(durationSeconds);
-                if(isNaN(totalSeconds) || totalSeconds < 0) {
-                    return '--';
-                }
-                const minutes = Math.floor(totalSeconds / 60);
-                const seconds = totalSeconds % 60;
-                return (minutes < 10 ? '0' + minutes : '' + minutes) + ':' + (seconds < 10 ? '0' + seconds : '' + seconds);
-            },
-            onSysConfig() {
-                location.href = './sysConfig'
-            },
-            onTry(row) {
+            onTry: function (row) {
                 this.musicPlayer.musicAudioUrl = row.audioUrl;
                 this.musicPlayer.musicCoverUrl = row.coverUrl;
                 this.musicPlayer.musicName = row.title;
                 this.musicPlayer.musicAuthor = row.artist;
-                this.musicPlayer.imageId = 'image'+row.id;
+                this.musicPlayer.imageId = 'image' + row.id;
                 this.initAplyer();
             },
-            onExport() {
-                location.href = './export'
+            /* ==================== 非音乐 Tab：合集列表 ==================== */
+            calcCollIndex: function (index) {
+                return (this.coll.currentPage - 1) * this.coll.pageSize + index + 1;
             },
-            onReset() {
-                this.$refs.tableList.clearSort()
-                this.initSys();
-                this.initQueryForm();
-                this.onQuery();
+            onSearchCollection: function () {
+                this.coll.currentPage = 1;
+                this.loadCollections();
             },
-            initQueryForm() {
-                this.queryForm.searchInfo = null
-                this.queryForm.contentType = null
+            onResetCollection: function () {
+                this.coll.keyword = '';
+                this.coll.currentPage = 1;
+                this.loadCollections();
             },
-            initSys() {
-                this.sys.dateYear = new Date().getFullYear();
-                this.sys.total = 0
-                this.sys.currentPage = 1
-                this.sys.pageSize = 10
-                this.sys.orderBy.prop = null
-                this.sys.orderBy.order = null
-                this.sys.tableData = []
-            },
-            saveListState() {
-                sessionStorage.setItem('musicListState', JSON.stringify({
-                    page: this.sys.currentPage,
-                    pageSize: this.sys.pageSize,
-                    searchInfo: this.queryForm.searchInfo,
-                    contentType: this.queryForm.contentType,
-                    orderBy: this.sys.orderBy
-                }));
-            },
-            restoreListState() {
-                // 仅当从编辑/新增页面返回时才恢复列表状态，标记位用一次即删
-                if(sessionStorage.getItem('returnFromEdit') === '1') {
-                    sessionStorage.removeItem('returnFromEdit');
-                    try {
-                        const state = JSON.parse(sessionStorage.getItem('musicListState'));
-                        if(state) {
-                            this.sys.currentPage = state.page || 1;
-                            this.sys.pageSize = state.pageSize || 10;
-                            this.queryForm.searchInfo = state.searchInfo || null;
-                            this.queryForm.contentType = state.contentType || null;
-                            if(state.orderBy) {
-                                this.sys.orderBy.prop = state.orderBy.prop || null;
-                                this.sys.orderBy.order = state.orderBy.order || null;
-                            }
+            loadCollections: function () {
+                var self = this;
+                this.saveState();
+                axios.post('./pageCollection', {
+                    contentType: this.activeCode,
+                    keyword: this.coll.keyword,
+                    page: this.coll.currentPage,
+                    limit: this.coll.pageSize
+                })
+                    .then(function (response) {
+                        var data = response.data.data || [];
+                        self.coll.total = response.data.count || 0;
+                        self.coll.tableData = data;
+                        /* 当前页被删空时回退一页 */
+                        if (data.length === 0 && self.coll.currentPage > 1) {
+                            self.coll.currentPage = self.coll.currentPage - 1;
+                            self.loadCollections();
                         }
-                    } catch (e) {
-                        // sessionStorage 数据异常则忽略恢复
-                    }
+                    })
+                    .catch(function () {
+                        /* 错误已由全局拦截器提示 */
+                    });
+            },
+            handleCollSizeChange: function (val) {
+                this.coll.pageSize = val;
+                this.coll.currentPage = 1;
+                this.loadCollections();
+            },
+            handleCollCurrentChange: function (val) {
+                this.coll.currentPage = val;
+                this.loadCollections();
+            },
+            /* 未归集区「归入合集」下拉的候选：该频道全部存活合集（不分页） */
+            loadCollOptions: function () {
+                var self = this;
+                axios.post('./pageCollection', {
+                    contentType: this.activeCode,
+                    page: 1,
+                    limit: 1000
+                })
+                    .then(function (response) {
+                        self.collOptions = response.data.data || [];
+                        self.ensureAssignTargets();
+                    })
+                    .catch(function () {
+                        self.collOptions = [];
+                    });
+            },
+            onNewCollection: function () {
+                this.saveState();
+                location.href = './collection?contentType=' + encodeURIComponent(this.activeCode);
+            },
+            onOpenCollection: function (row) {
+                this.saveState();
+                location.href = './collection?id=' + row.id;
+            },
+            onDeleteCollection: function (row) {
+                this.delColDlg = { visible: true, row: row, saving: false };
+            },
+            confirmDeleteCollection: function () {
+                if (this.delColDlg.saving || !this.delColDlg.row) {
+                    return;
                 }
+                var self = this;
+                var row = this.delColDlg.row;
+                this.delColDlg.saving = true;
+                axios.post('./deleteCollection', { id: row.id })
+                    .then(function (response) {
+                        self.delColDlg.visible = false;
+                        self.$message.success(response.data.msg || '操作成功');
+                        /* 条目已被释放为未归集：自动展开未归集区块，让「条目变为未分组」有可见落点 */
+                        self.orphan.open = true;
+                        self.saveState();
+                        self.loadCollections();
+                        self.loadOrphan();
+                        self.loadChannels();
+                    })
+                    .catch(function () {
+                        /* 错误已由全局拦截器提示 */
+                    })
+                    .then(function () {
+                        self.delColDlg.saving = false;
+                    });
             },
-            onQueryForSearch() {
-              this.sys.currentPage = 1
-              this.onQuery()
+            /* ==================== 非音乐 Tab：未归集的音频 ==================== */
+            toggleOrphan: function () {
+                this.orphan.open = !this.orphan.open;
+                this.saveState();
             },
-            onQuery() {
-                this.saveListState();
-                axios.post('./pageMusic', {
-                    searchInfo: this.queryForm.searchInfo,
-                    contentType: this.queryForm.contentType,
-                    page: this.sys.currentPage,
-                    limit: this.sys.pageSize,
-                    orderBy: this.sys.orderBy
-                })
-                .then(response => {
-                    if(response.data.code === 0) {
-                        this.sys.total = response.data.count;
-                        this.sys.tableData = response.data.data;
-                        this.sys.tableData = this.sys.tableData.map(data => {
+            loadOrphan: function () {
+                var self = this;
+                axios.post('./listUncollectedAudio', { contentType: this.activeCode })
+                    .then(function (response) {
+                        var list = response.data.data || [];
+                        self.orphan.list = list.map(function (item) {
                             return {
-                                ...data,
-                                tagNameList: data.tagList.map(data => data.name)
-                            }
-                        })
-                    } else if(response.request && response.request.responseURL) {
-                        window.location.href = response.request.responseURL;
-                    } else {
-                        this.$message.error(response.data.msg);
+                                ...item,
+                                assignTarget: null,
+                                assigning: false
+                            };
+                        });
+                        self.ensureAssignTargets();
+                    })
+                    .catch(function () {
+                        self.orphan.list = [];
+                    });
+            },
+            ensureAssignTargets: function () {
+                var options = this.collOptions;
+                if (!options || options.length === 0) {
+                    return;
+                }
+                var exists = {};
+                options.forEach(function (opt) {
+                    exists[String(opt.id)] = true;
+                });
+                var firstId = String(options[0].id);
+                this.orphan.list.forEach(function (row) {
+                    var current = row.assignTarget === null || row.assignTarget === undefined ? '' : String(row.assignTarget);
+                    if (!current || !exists[current]) {
+                        row.assignTarget = firstId;
                     }
+                });
+            },
+            onAssign: function (row) {
+                if (row.assigning) {
+                    return;
+                }
+                if (!row.assignTarget) {
+                    this.$message.warning('请选择要归入的合集');
+                    return;
+                }
+                var targetId = String(row.assignTarget);
+                var targetTitle = '';
+                this.collOptions.forEach(function (opt) {
+                    if (String(opt.id) === targetId) {
+                        targetTitle = opt.title;
+                    }
+                });
+                var self = this;
+                var epUnit = this.epUnit;
+                row.assigning = true;
+                axios.post('./assignAudioToCollection', {
+                    audioId: row.id,
+                    collectionId: row.assignTarget
                 })
-                .catch(error => {
-                    this.$message.error(error);
-                });
-            },
-            onEdit(row) {
-                location.href = './add?id=' + row.id
-            },
-            onDelete(row) {
-                this.$confirm('是否确认删除?', '提示', {
-                    confirmButtonText: '确定',
-                    cancelButtonText: '取消',
-                    type: 'warning'
-                }).then(() => {
-                    axios.post('./deleteMusic', {
-                        id: row.id
+                    .then(function (response) {
+                        var count = response.data.data;
+                        self.$message.success('已将「' + row.title + '」归入合集「' + targetTitle + '」，该合集当前共 '
+                            + count + ' ' + epUnit);
+                        self.loadCollections();
+                        self.loadOrphan();
+                        self.loadChannels();
                     })
-                    .then(response => {
-                        if(response.data.code === 0) {
-                            this.onQuery();
-                            this.$message({
-                                message: response.data.msg,
-                                type: 'success'
-                            });
-                        } else if(response.request && response.request.responseURL) {
-                            window.location.href = response.request.responseURL;
-                        } else {
-                            this.$message.error(response.data.msg);
-                        }
+                    .catch(function () {
+                        /* 错误已由全局拦截器提示 */
                     })
-                    .catch(error => {
-                        this.$message.error(error);
+                    .then(function () {
+                        row.assigning = false;
                     });
-                }).catch(() => {
-                    this.$message({
-                        type: 'info',
-                        message: '已取消删除'
-                    });
-                });
-            },
-            handleSizeChange(val) {
-                this.sys.pageSize = val
-                this.onQuery();
-            },
-            handleCurrentChange(val) {
-                this.sys.currentPage = val
-                this.onQuery();
             }
         }
-    })
+    });
 </script>
+</body>
 </html>
